@@ -6,10 +6,13 @@ import { readFile, stat } from 'node:fs/promises'
 import { parseSessionEntries, SessionManager } from '@earendil-works/pi-coding-agent'
 import { readSessionUsage } from './session-usage.ts'
 import { recordedStatus, statusEnvironment } from './status.ts'
+import { createTimedCache } from './timed-cache.ts'
 import { createVersionedCache } from './versioned-cache.ts'
 
 const indexes = new Map<string, { expires: number, value: Promise<Map<string, SessionInfo>> }>()
 const details = createVersionedCache<SessionDetail | null>()
+const history = createTimedCache<SessionInfo[]>(5000)
+const metrics = createTimedCache<SessionMetrics>(24 * 60 * 60 * 1000)
 
 // Discovery is shared across detail requests; hits require only stat(), not listAll().
 export async function findSessionInfo(id: string, sessionDir?: string): Promise<SessionInfo | undefined> {
@@ -42,7 +45,10 @@ export async function findSessionInfo(id: string, sessionDir?: string): Promise<
 }
 
 export function invalidateSessionIndex(sessionDir?: string) {
-  indexes.delete(sessionDir || '')
+  const key = sessionDir || ''
+  indexes.delete(key)
+  history.invalidate(key)
+  metrics.invalidate(key)
 }
 
 export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number } | null> {
@@ -83,7 +89,7 @@ export async function listSessionSummaries(sessionDir?: string): Promise<Session
 }
 
 export async function listSessionPage(options: { offset: number, limit: number, search: string }, sessionDir?: string): Promise<SessionPage> {
-  const sessions = await listSessions(sessionDir)
+  const sessions = await history.get(sessionDir || '', () => listSessions(sessionDir))
   const term = options.search.trim().toLowerCase()
   const filtered = sessions.filter(session =>
     !term || [session.name, session.firstMessage, session.cwd, session.id].some(value => value?.toLowerCase().includes(term)),
@@ -98,7 +104,11 @@ export async function listSessionPage(options: { offset: number, limit: number, 
   }
 }
 
-export async function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
+export function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
+  return metrics.get(sessionDir || '', () => calculateSessionMetrics(sessionDir))
+}
+
+async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
   const sessions = await listSessionSummaries(sessionDir)
   const result: SessionMetrics = {
     sessions: sessions.length,
