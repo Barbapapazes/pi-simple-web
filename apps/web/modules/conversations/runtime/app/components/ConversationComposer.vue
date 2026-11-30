@@ -12,7 +12,7 @@ onMounted(() => {
 const { state, send, queue } = useConversation()
 const sameSession = computed(() => state.value.id === (props.sessionId || ''))
 const responding = computed(() => sameSession.value && state.value.busy && !!props.sessionId)
-const blocked = computed(() => props.disabled || queuing.value || (state.value.busy && !responding.value))
+const blocked = computed(() => props.disabled || queuing.value || (sameSession.value && state.value.busy && !responding.value))
 const error = computed(() => sameSession.value ? state.value.error : '')
 const pending = computed(() => sameSession.value ? state.value.queue : { steering: [], followUp: [] })
 

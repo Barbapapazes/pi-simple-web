@@ -19,9 +19,11 @@ export default defineEventHandler(async (event) => {
   catch (error) {
     throw createError({ statusCode: 400, statusMessage: error instanceof Error ? error.message : 'Invalid message.' })
   }
+  const sessionDir = useRuntimeConfig(event).piSessionDir || undefined
   if (input.id && activeRuns.has(input.id)) {
     if (!input.streamingBehavior)
       throw createError({ statusCode: 409, statusMessage: 'Choose steering or follow-up for an active response.' })
+    invalidateSessionIndex(sessionDir)
     try {
       const disposition = await activeRuns.get(input.id)!.submit(input.message, input.streamingBehavior)
       return { disposition }
@@ -29,11 +31,14 @@ export default defineEventHandler(async (event) => {
     catch (error) {
       throw createError({ statusCode: 400, statusMessage: error instanceof Error ? error.message : 'Unable to queue your message.' })
     }
+    finally {
+      invalidateSessionIndex(sessionDir)
+    }
   }
   if (input.streamingBehavior) {
     throw createError({ statusCode: 409, statusMessage: 'This response is no longer active. Send a new message instead.' })
   }
-  const sessionDir = useRuntimeConfig(event).piSessionDir || undefined
+  invalidateSessionIndex(sessionDir)
   const lock = input.id || crypto.randomUUID()
   if (activeSessions.has(lock))
     throw createError({ statusCode: 409, statusMessage: 'This session is already responding.' })
@@ -71,7 +76,13 @@ export default defineEventHandler(async (event) => {
   liveConversations.set(agent.sessionId, live)
   activeRuns.set(agent.sessionId, run)
   invalidateSessionIndex(sessionDir)
-  const emit = live.publish
+  const emit: typeof live.publish = (event) => {
+    // Invalidate before notifying observers: their completion refresh must not
+    // race a still-cached metrics response from this run.
+    if (event.type === 'done')
+      invalidateSessionIndex(sessionDir)
+    live.publish(event)
+  }
   // Attach before starting; losing this observer never cancels the owned agent.
   const response = observeConversation(event, live)
   void (async () => {

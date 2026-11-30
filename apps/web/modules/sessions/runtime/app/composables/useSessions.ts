@@ -10,6 +10,7 @@ export function useSessions() {
     return {
       key: ['sessions', 'list', term],
       initialPageParam: 0,
+      staleTime: 5000,
       query: ({ pageParam, signal }) => $fetch<SessionPage>('/api/sessions', {
         baseURL: apiBase,
         credentials: 'include',
