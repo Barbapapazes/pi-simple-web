@@ -42,7 +42,9 @@ test('metrics stay cached for one day, unless a message invalidates them', (t) =
 test('invalidating an in-flight read cannot repopulate the cache', async () => {
   const cache = createTimedCache<number>(86_400_000)
   let resolve!: (value: number) => void
-  const pending = cache.get('a', () => new Promise<number>((done) => { resolve = done }))
+  const pending = cache.get('a', () => new Promise<number>((done) => {
+    resolve = done
+  }))
   await Promise.resolve()
   cache.invalidate('a')
   const next = cache.get('a', async () => 2)
@@ -54,7 +56,9 @@ test('invalidating an in-flight read cannot repopulate the cache', async () => {
 
 test('retries rejected reads and bounds retained keys', async () => {
   const cache = createTimedCache<number>(5000, 1)
-  await assert.rejects(cache.get('a', async () => { throw new Error('Read failed') }))
+  await assert.rejects(cache.get('a', async () => {
+    throw new Error('Read failed')
+  }))
   assert.equal(await cache.get('a', async () => 1), 1)
   await cache.get('b', async () => 2)
   assert.equal(await cache.get('a', async () => 3), 3)
