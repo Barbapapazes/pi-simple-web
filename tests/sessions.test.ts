@@ -193,4 +193,33 @@ test('normalizes tool errors and safe image content', () => {
   assert.equal(tool.blocks[1]?.type, 'data')
   const message = conversationEntry({ ...base, type: 'custom_message', customType: 'attachment', display: true, content: [{ type: 'image', mimeType: 'image/png', data: 'YWJj' }] })
   assert.equal(message.blocks[0]?.src, 'data:image/png;base64,YWJj')
+
+  const malformed = conversationEntry({
+    ...base,
+    type: 'custom_message',
+    customType: 'weird',
+    display: true,
+    content: [null, { type: 'text', text: 'ok' }] as unknown as string,
+  })
+  assert.equal(malformed.blocks[0]?.type, 'data')
+  assert.equal(malformed.blocks[1]?.text, 'ok')
+})
+
+test('invalid timestamps do not crash listing and empty workspaces are excluded from metrics', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pi-web-resilient-'))
+  try {
+    await writeFile(join(root, 'bad-ts.jsonl'), `${[
+      { type: 'session', version: 3, id: 'bad-ts', timestamp: 'not-a-date', cwd: '' },
+      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'Hello', timestamp: 1000 } },
+    ].map(entry => JSON.stringify(entry)).join('\n')}\n`)
+    const page = await listSessionPage({ offset: 0, limit: 10, search: '' }, root)
+    assert.equal(page.items.length, 1)
+    assert.ok(!Number.isNaN(Date.parse(page.items[0]!.created)))
+    const metrics = await readSessionMetrics(root)
+    assert.equal(metrics.sessions, 1)
+    assert.equal(metrics.workspaces, 0)
+  }
+  finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

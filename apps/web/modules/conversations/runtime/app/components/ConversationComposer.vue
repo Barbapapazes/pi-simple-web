@@ -7,7 +7,8 @@ const draft = ref('')
 const queuing = ref(false)
 const windows = ref(false)
 onMounted(() => {
-  windows.value = /Win/i.test(navigator.platform)
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+  windows.value = /Win/i.test(nav.userAgentData?.platform || navigator.platform || navigator.userAgent)
 })
 const { state, send, queue } = useConversation()
 const sameSession = computed(() => state.value.id === (props.sessionId || ''))

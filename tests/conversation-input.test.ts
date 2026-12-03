@@ -296,3 +296,58 @@ test('a rejected queued prompt does not block session cleanup', async () => {
   await assert.rejects(run.submit('/unknown', 'steer'), /Invalid command/)
   await run.finish()
 })
+
+test('streamConversation runs onSubscribed before prompt, guards non-finite timestamps, and skips post-done status microtasks', async () => {
+  const sessionManager = SessionManager.inMemory('/test')
+  let listener: ((event: AgentSessionEvent) => void) | undefined
+  let subscribedBeforePrompt = false
+  let doneSeen = false
+  let statusCallsAfterDone = 0
+  const events: ConversationEvent[] = []
+  await streamConversation({
+    sessionManager,
+    subscribe(callback) {
+      listener = callback
+      return () => {}
+    },
+    async prompt() {
+      assert.equal(subscribedBeforePrompt, true)
+      const assistant = {
+        role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'Hello' }],
+        api: 'openai-completions' as const,
+        provider: 'test',
+        model: 'test-model',
+        timestamp: Number.NaN,
+        stopReason: 'stop' as const,
+        usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      }
+      listener!({ type: 'message_start', message: assistant })
+      sessionManager.appendMessage(assistant)
+      listener!({ type: 'message_end', message: assistant })
+      return 'started'
+    },
+  }, 'Hi', (event) => {
+    events.push(event)
+    if (event.type === 'done')
+      doneSeen = true
+  }, () => {
+    if (doneSeen)
+      statusCallsAfterDone++
+    return {
+      ...sessionUsage(sessionManager),
+      workspace: '/test',
+      gitBranch: null,
+      context: null,
+      autoCompaction: true,
+      subscription: false,
+    }
+  }, undefined, {
+    onSubscribed: () => {
+      subscribedBeforePrompt = true
+    },
+  })
+  await Promise.resolve()
+  assert.equal(statusCallsAfterDone, 0)
+  assert.equal(events.at(-1)?.type, 'done')
+})

@@ -1,5 +1,5 @@
 import type { ConversationEvent, ConversationQueue, StreamingBehavior } from '@pi-simple-web/shared/conversations/types/conversation'
-import type { SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
+import type { SessionDetail, SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { ConversationEntry } from '@pi-simple-web/shared/types/conversation'
 import { readConversationStream } from '@pi-simple-web/shared/conversations/utils/stream'
 import { useSessionRefresh } from '#sessions/app/composables/useSessionRefresh'
@@ -62,8 +62,32 @@ export function useConversation() {
     queue: { steering: [], followUp: [] } as ConversationQueue,
   }))
   const route = useRoute()
+  const queryCache = useQueryCache()
   const refreshSessions = useSessionRefresh()
   const apiBase = useRuntimeConfig().public.apiBase.replace(/\/$/, '')
+
+  function patchCachedSession(sessionId: string, branch: ConversationEntry[], status?: SessionStatus) {
+    if (!sessionId)
+      return
+    const existing = queryCache.getQueryData<SessionDetail>(['sessions', sessionId])
+    if (!existing)
+      return
+    const nextStatus = status ?? existing.status
+    queryCache.setQueryData<SessionDetail>(['sessions', sessionId], {
+      ...existing,
+      branch,
+      entryCount: Math.max(existing.entryCount, branch.length),
+      modified: new Date().toISOString(),
+      status: nextStatus,
+      usage: {
+        input: nextStatus.input,
+        output: nextStatus.output,
+        cacheRead: nextStatus.cacheRead,
+        cacheWrite: nextStatus.cacheWrite,
+        cost: nextStatus.cost,
+      },
+    })
+  }
 
   async function consume(response: Response, current: NonNullable<typeof transport>) {
     const pending = new Map<string, ConversationEntry>()
@@ -74,15 +98,31 @@ export function useConversation() {
       if (!pending.size || transport !== current)
         return
       const branch = [...(state.value.branch || [])]
-      const indexes = new Map(branch.map((entry, index) => [entry.id, index]))
-      for (const entry of pending.values()) {
-        const index = indexes.get(entry.id)
-        if (index === undefined) {
-          indexes.set(entry.id, branch.length)
-          branch.push(entry)
+      if (pending.size === 1) {
+        const entry = pending.values().next().value!
+        const lastIndex = branch.length - 1
+        if (lastIndex >= 0 && branch[lastIndex]!.id === entry.id) {
+          branch[lastIndex] = entry
         }
         else {
-          branch[index] = entry
+          const index = branch.findIndex(item => item.id === entry.id)
+          if (index === -1)
+            branch.push(entry)
+          else
+            branch[index] = entry
+        }
+      }
+      else {
+        const indexes = new Map(branch.map((entry, index) => [entry.id, index]))
+        for (const entry of pending.values()) {
+          const index = indexes.get(entry.id)
+          if (index === undefined) {
+            indexes.set(entry.id, branch.length)
+            branch.push(entry)
+          }
+          else {
+            branch[index] = entry
+          }
         }
       }
       pending.clear()
@@ -120,6 +160,8 @@ export function useConversation() {
         }
         else if (event.type === 'conversation' || event.type === 'done') {
           state.value.branch = markRaw(event.branch)
+          if (event.type === 'done')
+            patchCachedSession(state.value.id, event.branch, event.status)
         }
         else if (event.type === 'queue') {
           state.value.queue = event.queue
@@ -227,6 +269,8 @@ export function useConversation() {
       state.value.busy = false
       state.value.branch = null
     }
+    if (!state.value.busy && state.value.id === id && state.value.error)
+      state.value.error = ''
   }
 
   async function send(message: string, id?: string) {

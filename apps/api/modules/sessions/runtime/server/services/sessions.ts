@@ -14,17 +14,25 @@ const details = createVersionedCache<SessionDetail | null>()
 const history = createTimedCache<SessionInfo[]>(5000)
 const metrics = createTimedCache<SessionMetrics>(24 * 60 * 60 * 1000)
 
-// Discovery is shared across detail requests; hits require only stat(), not listAll().
+function getCachedHistory(sessionDir?: string): Promise<SessionInfo[]> {
+  return history.get(sessionDir || '', () => listSessions(sessionDir))
+}
+
+// Discovery is shared across detail, list, and metrics requests; hits require only stat(), not listAll().
 export async function findSessionInfo(id: string, sessionDir?: string): Promise<SessionInfo | undefined> {
   const key = sessionDir || ''
   let index = indexes.get(key)
   // Known IDs remain usable after the discovery TTL: stat() detects deletion
   // and file changes without rescanning every conversation on each idle check.
-  const known = index && (await index.value).get(id)
-  if (known)
-    return known
+  if (index) {
+    indexes.delete(key)
+    indexes.set(key, index)
+    const known = (await index.value).get(id)
+    if (known)
+      return known
+  }
   if (!index || index.expires <= Date.now()) {
-    const value = listSessions(sessionDir).then((sessions) => {
+    const value = getCachedHistory(sessionDir).then((sessions) => {
       const byId = new Map<string, SessionInfo>()
       for (const info of sessions) {
         if (!byId.has(info.id))
@@ -33,6 +41,7 @@ export async function findSessionInfo(id: string, sessionDir?: string): Promise<
       return byId
     })
     index = { expires: Date.now() + 5000, value }
+    indexes.delete(key)
     indexes.set(key, index)
     if (indexes.size > 16)
       indexes.delete(indexes.keys().next().value!)
@@ -51,14 +60,14 @@ export function invalidateSessionIndex(sessionDir?: string) {
   metrics.invalidate(key)
 }
 
-export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number } | null> {
+export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number, mtimeMs: number } | null> {
   const info = await findSessionInfo(id, sessionDir)
   if (!info)
     return null
   try {
     const stats = await stat(info.path)
     const version = createHash('sha256').update(`${info.path}:${info.id}:${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.size}`).digest('hex')
-    return { info, version, size: stats.size }
+    return { info, version, size: stats.size, mtimeMs: stats.mtimeMs }
   }
   catch {
     invalidateSessionIndex(sessionDir)
@@ -73,12 +82,11 @@ export async function listSessions(sessionDir?: string): Promise<SessionInfo[]> 
   return sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime() || a.id.localeCompare(b.id))
 }
 
-export async function listSessionSummaries(sessionDir?: string): Promise<SessionSummary[]> {
-  const sessions = await listSessions(sessionDir)
-  const summaries: SessionSummary[] = []
+async function summarizeSessionsWithConcurrency(sessions: SessionInfo[]): Promise<SessionSummary[]> {
+  const summaries = Array.from<SessionSummary>({ length: sessions.length })
   let next = 0
   // Limit simultaneous conversation reads on a cold cache.
-  await Promise.all(Array.from({ length: Math.min(8, sessions.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(16, sessions.length) }, async () => {
     while (next < sessions.length) {
       const index = next++
       const info = sessions[index]!
@@ -88,12 +96,22 @@ export async function listSessionSummaries(sessionDir?: string): Promise<Session
   return summaries
 }
 
+export async function listSessionSummaries(sessionDir?: string): Promise<SessionSummary[]> {
+  const sessions = await listSessions(sessionDir)
+  return summarizeSessionsWithConcurrency(sessions)
+}
+
 export async function listSessionPage(options: { offset: number, limit: number, search: string }, sessionDir?: string): Promise<SessionPage> {
-  const sessions = await history.get(sessionDir || '', () => listSessions(sessionDir))
+  const sessions = await getCachedHistory(sessionDir)
   const term = options.search.trim().toLowerCase()
-  const filtered = sessions.filter(session =>
-    !term || [session.name, session.firstMessage, session.cwd, session.id].some(value => value?.toLowerCase().includes(term)),
-  )
+  const filtered = term
+    ? sessions.filter(session =>
+        (session.name && session.name.toLowerCase().includes(term))
+        || session.firstMessage.toLowerCase().includes(term)
+        || session.cwd.toLowerCase().includes(term)
+        || session.id.toLowerCase().includes(term),
+      )
+    : sessions
   const page = filtered.slice(options.offset, options.offset + options.limit)
   const items = await Promise.all(page.map(async info => summarizeSession(info, await readSessionUsage(info))))
   const next = options.offset + items.length
@@ -109,33 +127,51 @@ export function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics>
 }
 
 async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
-  const sessions = await listSessionSummaries(sessionDir)
+  const rawSessions = await getCachedHistory(sessionDir)
+  const sessions = await summarizeSessionsWithConcurrency(rawSessions)
+  const workspaceSet = new Set<string>()
   const result: SessionMetrics = {
     sessions: sessions.length,
-    workspaces: new Set(sessions.map(session => session.cwd)).size,
+    workspaces: 0,
     messages: 0,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
     missingUsage: 0,
   }
   for (const session of sessions) {
+    if (session.cwd)
+      workspaceSet.add(session.cwd)
     result.messages += session.messageCount
     if (!session.usage) {
       result.missingUsage++
       continue
     }
-    for (const field of ['input', 'output', 'cacheRead', 'cacheWrite', 'cost'] as const)
-      result.usage[field] += session.usage[field]
+    result.usage.input += session.usage.input
+    result.usage.output += session.usage.output
+    result.usage.cacheRead += session.usage.cacheRead
+    result.usage.cacheWrite += session.usage.cacheWrite
+    result.usage.cost += session.usage.cost
   }
+  result.workspaces = workspaceSet.size
   return result
 }
 
+function safeIsoString(date: Date, fallback?: Date): string {
+  if (!Number.isNaN(date.getTime()))
+    return date.toISOString()
+  if (fallback && !Number.isNaN(fallback.getTime()))
+    return fallback.toISOString()
+  return new Date(0).toISOString()
+}
+
 export function summarizeSession(session: SessionInfo, usage: SessionUsage | null = null): SessionSummary {
+  const modified = safeIsoString(session.modified)
+  const created = safeIsoString(session.created, session.modified)
   return {
     id: session.id,
     name: session.name,
     cwd: session.cwd,
-    created: session.created.toISOString(),
-    modified: session.modified.toISOString(),
+    created,
+    modified,
     messageCount: session.messageCount,
     firstMessage: session.firstMessage,
     usage: usage ? { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, cost: usage.cost } : null,
@@ -152,21 +188,23 @@ function contentBlocks(content: unknown): ConversationBlock[] {
   if (!Array.isArray(content))
     return []
   return content.map((block): ConversationBlock => {
+    if (!block || typeof block !== 'object')
+      return { type: 'data', text: formatData(block) }
     if (block.type === 'text')
-      return { type: 'text', text: block.text }
+      return { type: 'text', text: typeof block.text === 'string' ? block.text : '' }
     if (block.type === 'thinking')
-      return { type: 'thinking', text: block.thinking || 'Redacted thinking' }
+      return { type: 'thinking', text: typeof block.thinking === 'string' && block.thinking ? block.thinking : 'Redacted thinking' }
     if (block.type === 'toolCall') {
       return {
         type: 'toolCall',
-        name: block.name,
-        toolCallId: block.id,
-        arguments: block.arguments,
+        name: typeof block.name === 'string' ? block.name : undefined,
+        toolCallId: typeof block.id === 'string' ? block.id : undefined,
+        arguments: block.arguments && typeof block.arguments === 'object' ? block.arguments : undefined,
         text: block.name === 'read' ? (typeof block.arguments?.path === 'string' ? block.arguments.path : '') : formatData(block.arguments),
       }
     }
     // Never render SVG or remote image URLs from a conversation.
-    if (block.type === 'image' && /^image\/(?:png|jpeg|gif|webp)$/.test(block.mimeType)
+    if (block.type === 'image' && typeof block.mimeType === 'string' && /^image\/(?:png|jpeg|gif|webp)$/.test(block.mimeType)
       && typeof block.data === 'string' && /^[A-Z0-9+/=\s]+$/i.test(block.data)) {
       return { type: 'image', src: `data:${block.mimeType};base64,${block.data}` }
     }
@@ -185,9 +223,16 @@ export function conversationEntry(entry: SessionEntry): ConversationEntry {
   }
   if (entry.type === 'message') {
     const message = entry.message
+    if (!message || typeof message !== 'object') {
+      result.blocks = [{ type: 'data', text: formatData(entry) }]
+      return result
+    }
     result.role = message.role
     if (message.role === 'bashExecution') {
-      result.blocks = [{ type: 'toolCall', name: 'bash', text: message.command }, { type: 'text', text: message.output }]
+      result.blocks = [
+        { type: 'toolCall', name: 'bash', text: typeof message.command === 'string' ? message.command : '' },
+        { type: 'text', text: typeof message.output === 'string' ? message.output : '' },
+      ]
       result.isError = message.exitCode !== undefined && message.exitCode !== 0
     }
     else if ('content' in message) {
@@ -195,7 +240,7 @@ export function conversationEntry(entry: SessionEntry): ConversationEntry {
       if (message.role === 'toolResult') {
         result.role = `tool: ${message.toolName}`
         result.toolCallId = message.toolCallId
-        result.isError = message.isError
+        result.isError = Boolean(message.isError)
         const details = message.details
         if (details && typeof details === 'object' && 'diff' in details && typeof details.diff === 'string') {
           result.diff = details.diff
@@ -217,7 +262,7 @@ export function conversationEntry(entry: SessionEntry): ConversationEntry {
     result.blocks = contentBlocks(entry.content)
   }
   else if (entry.type === 'compaction' || entry.type === 'branch_summary') {
-    result.blocks = [{ type: 'text', text: entry.summary }]
+    result.blocks = [{ type: 'text', text: typeof entry.summary === 'string' ? entry.summary : '' }]
   }
   else {
     result.blocks = [{ type: 'data', text: formatData(entry) }]
@@ -230,9 +275,17 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
   const file = await sessionFile(id, sessionDir)
   if (!file)
     return null
-  const { info, version, size } = file
+  const { info, version, size, mtimeMs } = file
   const detail = await details.get(info.path, version, size * 3, async () => {
-    const entries = parseSessionEntries(await readFile(info.path, 'utf8'))
+    let raw: string
+    try {
+      raw = await readFile(info.path, 'utf8')
+    }
+    catch {
+      invalidateSessionIndex(sessionDir)
+      return null
+    }
+    const entries = parseSessionEntries(raw)
     if (!entries.some(entry => entry.type === 'session' && entry.id === id)) {
       invalidateSessionIndex(sessionDir)
       return null
@@ -240,15 +293,24 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
     // Open in memory: legacy migration must not rewrite the original file.
     const manager = SessionManager.inMemory(info.cwd, undefined, entries)
     const context = manager.buildSessionContext()
-    const status = await recordedStatus(manager, context.model)
-    const branch = manager.getBranch().map(conversationEntry)
-    const firstUser = entries.find(entry => entry.type === 'message' && entry.message.role === 'user')
+    const rawBranch = manager.getBranch()
+    const status = await recordedStatus(manager, context.model, rawBranch)
+    const branch = rawBranch.map(conversationEntry)
+    let messageCount = 0
+    let firstUser: SessionEntry | undefined
+    for (const entry of entries) {
+      if (entry.type === 'message') {
+        messageCount++
+        if (!firstUser && entry.message.role === 'user')
+          firstUser = entry
+      }
+    }
     return {
       ...summarizeSession(info, status),
       version,
       // The discovery index may predate writes to this file.
-      messageCount: entries.filter(entry => entry.type === 'message').length,
-      modified: new Date((await stat(info.path)).mtimeMs).toISOString(),
+      messageCount,
+      modified: new Date(mtimeMs).toISOString(),
       name: manager.getSessionName(),
       firstMessage: firstUser?.type === 'message' ? conversationEntry(firstUser).blocks.filter(block => block.type === 'text').map(block => block.text || '').join(' ') : '',
       model: context.model,
