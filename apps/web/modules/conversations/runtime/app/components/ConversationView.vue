@@ -111,7 +111,7 @@ useHead({ title: () => `${session.value?.name || 'Session'} · Autobots` })
         <div v-if="!followTail" class="absolute inset-x-0 bottom-full z-10 mb-2 flex justify-center pointer-events-none">
           <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-arrow-down" label="Jump to latest" class="pointer-events-auto" @click="jumpToLatest" />
         </div>
-        <p v-if="isResponding && !conversation.connected" class="px-3 pb-2 text-xs text-muted" role="status">
+        <p v-if="isResponding && conversation.reconnecting" class="px-3 pb-2 text-xs text-muted" role="status">
           Reconnecting to the live response…
         </p>
         <ConversationComposer :key="id" :session-id="id" :disabled="!session && !liveBranch" />

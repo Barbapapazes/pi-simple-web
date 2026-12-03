@@ -56,6 +56,7 @@ export function useConversation() {
     id: '',
     busy: false,
     connected: false,
+    reconnecting: false,
     error: '',
     branch: null as ConversationEntry[] | null,
     status: null as SessionStatus | null,
@@ -153,6 +154,7 @@ export function useConversation() {
           state.value.id = event.id
           state.value.busy = true
           state.value.connected = true
+          state.value.reconnecting = false
           state.value.branch = markRaw(event.branch)
           void refreshSessions().catch(() => {})
           if (current.kind === 'post' && firstStart && route.path === '/new')
@@ -160,8 +162,10 @@ export function useConversation() {
         }
         else if (event.type === 'conversation' || event.type === 'done') {
           state.value.branch = markRaw(event.branch)
-          if (event.type === 'done')
+          if (event.type === 'done') {
+            state.value.reconnecting = false
             patchCachedSession(state.value.id, event.branch, event.status)
+          }
         }
         else if (event.type === 'queue') {
           state.value.queue = event.queue
@@ -177,11 +181,13 @@ export function useConversation() {
     }
   }
 
-  async function recover(current: NonNullable<typeof transport>) {
+  async function recover(current: NonNullable<typeof transport>, isReconnect = false): Promise<boolean> {
     let attempt = 0
+    if (isReconnect && transport === current)
+      state.value.reconnecting = true
     while (!current.controller.signal.aborted) {
       if (transport !== current)
-        return
+        return false
       // Keep the run alive server-side, but don't reconnect a hidden browser.
       if (document.hidden) {
         await waitForVisible(current.controller.signal)
@@ -190,54 +196,63 @@ export function useConversation() {
       try {
         const response = await fetchStream(`${apiBase}/api/conversations/${encodeURIComponent(current.id)}/events`, { signal: current.controller.signal })
         if (transport !== current)
-          return
+          return false
         if ([204, 404, 405, 501].includes(response.status))
-          return // No owned agent (including sessions edited by an external CLI).
+          return false // No owned agent (including sessions edited by an external CLI).
         if (!response.ok)
           throw new Error('Unable to reconnect to this response.')
         state.value.connected = true
+        state.value.reconnecting = false
         const completed = await consume(response, current)
         if (transport !== current)
-          return
+          return completed
         state.value.connected = false
         if (completed)
-          return
-        // Do not reset backoff for a server that repeatedly drops connections.
+          return true
+        // Stream dropped before done; mark reconnecting for subsequent attempts.
+        state.value.reconnecting = true
       }
       catch {
         if (current.controller.signal.aborted || transport !== current)
-          return
+          return false
+        state.value.connected = false
+        if (current.received || current.kind === 'post')
+          state.value.reconnecting = true
       }
-      state.value.connected = false
       if (attempt >= 4) {
+        state.value.reconnecting = false
         if (current.received)
           state.value.error = 'Live updates are unavailable. The agent may still be running; this page will check saved progress.'
-        return // Fall back to the page's backed-off version checks.
+        return false // Fall back to the page's backed-off version checks.
       }
-      await delay(Math.min(30_000, 1000 * 2 ** Math.min(attempt++, 5)), current.controller.signal)
+      await delay(Math.min(30_000, 500 * 2 ** Math.min(attempt++, 6)), current.controller.signal)
+    }
+    return false
+  }
+
+  function finish(current: NonNullable<typeof transport>, completed = false) {
+    const shouldRefresh = !current.controller.signal.aborted && (current.received || (transport === current && state.value.busy))
+    if (transport === current) {
+      state.value.connected = false
+      state.value.reconnecting = false
+      state.value.busy = false
+      state.value.queue = { steering: [], followUp: [] }
+      if (completed && queryCache.getQueryData(['sessions', current.id]))
+        state.value.branch = null
+      transport = undefined
+    }
+    if (shouldRefresh) {
+      // Refresh authoritative session state in the background without blocking
+      // the composer or flashing reconnect UI after completion.
+      void refreshSessions().then(() => {
+        if (!state.value.busy && state.value.id === current.id && queryCache.getQueryData(['sessions', current.id]))
+          state.value.branch = null
+      }).catch(() => {})
     }
   }
 
-  async function finish(current: NonNullable<typeof transport>) {
-    if (transport === current)
-      state.value.connected = false
-    let refreshed = true
-    if (!current.controller.signal.aborted && (current.received || (transport === current && state.value.busy))) {
-      // One authoritative refresh at completion, not full-history polling.
-      try {
-        await refreshSessions()
-      }
-      catch {
-        refreshed = false
-      }
-    }
-    if (transport === current) {
-      state.value.busy = false
-      if (refreshed)
-        state.value.branch = null
-      state.value.queue = { steering: [], followUp: [] }
-      transport = undefined
-    }
+  function hasTransport(id: string) {
+    return transport?.id === id
   }
 
   async function connect(id: string) {
@@ -249,13 +264,14 @@ export function useConversation() {
     transport = current
     // Keep a known live snapshot while reconnecting to the same session.
     if (state.value.id !== id) {
-      state.value = { id, busy: false, connected: false, error: '', branch: null, status: null, queue: { steering: [], followUp: [] } }
+      state.value = { id, busy: false, connected: false, reconnecting: false, error: '', branch: null, status: null, queue: { steering: [], followUp: [] } }
     }
+    let completed = false
     try {
-      await recover(current)
+      completed = await recover(current, false)
     }
     finally {
-      await finish(current)
+      finish(current, completed)
     }
   }
 
@@ -266,6 +282,7 @@ export function useConversation() {
         transport.controller.abort()
       transport = undefined
       state.value.connected = false
+      state.value.reconnecting = false
       state.value.busy = false
       state.value.branch = null
     }
@@ -280,8 +297,9 @@ export function useConversation() {
       transport.controller.abort()
     const current = { id: id || '', kind: 'post' as const, controller: new AbortController(), received: false }
     transport = current
-    state.value = { id: id || '', busy: true, connected: false, error: '', branch: null, status: null, queue: { steering: [], followUp: [] } }
+    state.value = { id: id || '', busy: true, connected: false, reconnecting: false, error: '', branch: null, status: null, queue: { steering: [], followUp: [] } }
     void refreshSessions().catch(() => {})
+    let completed = false
     try {
       const response = await fetchStream(`${apiBase}/api/conversations`, {
         method: 'POST',
@@ -293,7 +311,6 @@ export function useConversation() {
         const error = await response.json().catch(() => null)
         throw new Error(error?.statusMessage || 'Unable to send your message.')
       }
-      let completed = false
       try {
         completed = await consume(response, current)
       }
@@ -306,7 +323,7 @@ export function useConversation() {
         if (!current.id)
           throw new Error('Connection lost before the session ID was received. Check session history before retrying.')
         state.value.connected = false
-        await recover(current)
+        completed = await recover(current, true)
       }
       return true
     }
@@ -317,7 +334,7 @@ export function useConversation() {
       // A POST can be accepted even when its response headers never reach us.
       // For an existing ID, try observing it; never repeat the submission.
       if (networkError && current.id && !current.received) {
-        await recover(current)
+        completed = await recover(current, true)
         if (current.received)
           return true
       }
@@ -329,7 +346,7 @@ export function useConversation() {
       return false
     }
     finally {
-      await finish(current)
+      finish(current, completed)
     }
   }
 
@@ -350,5 +367,5 @@ export function useConversation() {
       return false
     }
   }
-  return { state, send, queue, connect, disconnect }
+  return { state, send, queue, connect, disconnect, hasTransport }
 }
