@@ -1,26 +1,124 @@
 import type { SessionEntry, SessionInfo } from '@earendil-works/pi-coding-agent'
 import type { SessionDetail, SessionMetrics, SessionPage, SessionSummary, SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { ConversationBlock, ConversationEntry } from '@pi-simple-web/shared/types/conversation'
+import type { Stats } from 'node:fs'
+import type { CachedSessionMeta } from './session-usage.ts'
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
-import { parseSessionEntries, SessionManager } from '@earendil-works/pi-coding-agent'
-import { readSessionUsage } from './session-usage.ts'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
+import { getAgentDir, parseSessionEntries, SessionManager } from '@earendil-works/pi-coding-agent'
+import { readSessionMetadata, seedSessionMetadata } from './session-usage.ts'
 import { recordedStatus, statusEnvironment } from './status.ts'
 import { createTimedCache } from './timed-cache.ts'
 import { createVersionedCache } from './versioned-cache.ts'
 
 const indexes = new Map<string, { expires: number, value: Promise<Map<string, SessionInfo>> }>()
 const details = createVersionedCache<SessionDetail | null>()
-const history = createTimedCache<SessionInfo[]>(5000)
+const history = createTimedCache<CachedSessionMeta[]>(5000)
 const metrics = createTimedCache<SessionMetrics>(24 * 60 * 60 * 1000)
 
-function getCachedHistory(sessionDir?: string): Promise<SessionInfo[]> {
-  return history.get(sessionDir || '', () => listSessions(sessionDir))
+function expandSessionDir(sessionDir: string): string {
+  if (sessionDir === '~')
+    return homedir()
+  if (sessionDir.startsWith('~/') || (process.platform === 'win32' && sessionDir.startsWith('~\\')))
+    return join(homedir(), sessionDir.slice(2))
+  return sessionDir
 }
 
-// Discovery is shared across detail, list, and metrics requests; hits require only stat(), not listAll().
+async function mapWithConcurrency<T, R>(items: T[], limit: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = Array.from<R>({ length: items.length })
+  let next = 0
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await mapper(items[index]!, index)
+    }
+  }))
+  return results
+}
+
+async function discoverSessionFiles(sessionDir?: string): Promise<string[]> {
+  if (sessionDir) {
+    const dir = resolve(expandSessionDir(sessionDir))
+    try {
+      const names = await readdir(dir)
+      const files: string[] = []
+      for (const name of names) {
+        if (name.endsWith('.jsonl'))
+          files.push(join(dir, name))
+      }
+      return files
+    }
+    catch {
+      return []
+    }
+  }
+  const sessionsDir = resolve(join(getAgentDir(), 'sessions'))
+  try {
+    const entries = await readdir(sessionsDir, { withFileTypes: true })
+    const dirs = entries
+      .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
+      .map(entry => join(sessionsDir, entry.name))
+    const nested = await mapWithConcurrency(dirs, 64, async (dir) => {
+      try {
+        const names = await readdir(dir)
+        const files: string[] = []
+        for (const name of names) {
+          if (name.endsWith('.jsonl'))
+            files.push(join(dir, name))
+        }
+        return files
+      }
+      catch {
+        return [] as string[]
+      }
+    })
+    return nested.flat()
+  }
+  catch {
+    return []
+  }
+}
+
+async function scanSessionsWithUsage(sessionDir?: string): Promise<CachedSessionMeta[]> {
+  const files = await discoverSessionFiles(sessionDir)
+  if (!files.length)
+    return []
+  const statted = await mapWithConcurrency(files, 64, async (file) => {
+    try {
+      return { file, stats: await stat(file) }
+    }
+    catch {
+      return null
+    }
+  })
+  const validFiles = statted.filter((item): item is { file: string, stats: Stats } => item !== null)
+  const metas = await mapWithConcurrency(validFiles, 16, ({ file, stats }) => readSessionMetadata(file, stats))
+  const items: CachedSessionMeta[] = []
+  for (const meta of metas) {
+    if (meta)
+      items.push(meta)
+  }
+  return items.sort((a, b) => b.info.modified.getTime() - a.info.modified.getTime() || a.info.id.localeCompare(b.info.id))
+}
+
+export const sessionDiscovery = {
+  scan: scanSessionsWithUsage,
+}
+
+function sessionDirKey(sessionDir?: string): string {
+  return sessionDir || getAgentDir()
+}
+
+function getCachedHistory(sessionDir?: string): Promise<CachedSessionMeta[]> {
+  return history.get(sessionDirKey(sessionDir), () => sessionDiscovery.scan(sessionDir))
+}
+
+// Discovery is shared across detail, list, and metrics requests; hits require only stat(), not a directory scan.
 export async function findSessionInfo(id: string, sessionDir?: string): Promise<SessionInfo | undefined> {
-  const key = sessionDir || ''
+  const key = sessionDirKey(sessionDir)
   let index = indexes.get(key)
   // Known IDs remain usable after the discovery TTL: stat() detects deletion
   // and file changes without rescanning every conversation on each idle check.
@@ -34,7 +132,7 @@ export async function findSessionInfo(id: string, sessionDir?: string): Promise<
   if (!index || index.expires <= Date.now()) {
     const value = getCachedHistory(sessionDir).then((sessions) => {
       const byId = new Map<string, SessionInfo>()
-      for (const info of sessions) {
+      for (const { info } of sessions) {
         if (!byId.has(info.id))
           byId.set(info.id, info)
       }
@@ -54,20 +152,20 @@ export async function findSessionInfo(id: string, sessionDir?: string): Promise<
 }
 
 export function invalidateSessionIndex(sessionDir?: string) {
-  const key = sessionDir || ''
+  const key = sessionDirKey(sessionDir)
   indexes.delete(key)
   history.invalidate(key)
   metrics.invalidate(key)
 }
 
-export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number, mtimeMs: number } | null> {
+export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number, mtimeMs: number, stats: Stats } | null> {
   const info = await findSessionInfo(id, sessionDir)
   if (!info)
     return null
   try {
     const stats = await stat(info.path)
     const version = createHash('sha256').update(`${info.path}:${info.id}:${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.size}`).digest('hex')
-    return { info, version, size: stats.size, mtimeMs: stats.mtimeMs }
+    return { info, version, size: stats.size, mtimeMs: stats.mtimeMs, stats }
   }
   catch {
     invalidateSessionIndex(sessionDir)
@@ -76,44 +174,28 @@ export async function sessionFile(id: string, sessionDir?: string, retry = true)
 }
 
 export async function listSessions(sessionDir?: string): Promise<SessionInfo[]> {
-  const sessions = sessionDir
-    ? await SessionManager.listAll(sessionDir)
-    : await SessionManager.listAll()
-  return sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime() || a.id.localeCompare(b.id))
-}
-
-async function summarizeSessionsWithConcurrency(sessions: SessionInfo[]): Promise<SessionSummary[]> {
-  const summaries = Array.from<SessionSummary>({ length: sessions.length })
-  let next = 0
-  // Limit simultaneous conversation reads on a cold cache.
-  await Promise.all(Array.from({ length: Math.min(16, sessions.length) }, async () => {
-    while (next < sessions.length) {
-      const index = next++
-      const info = sessions[index]!
-      summaries[index] = summarizeSession(info, await readSessionUsage(info))
-    }
-  }))
-  return summaries
+  const items = await sessionDiscovery.scan(sessionDir)
+  return items.map(item => item.info)
 }
 
 export async function listSessionSummaries(sessionDir?: string): Promise<SessionSummary[]> {
-  const sessions = await listSessions(sessionDir)
-  return summarizeSessionsWithConcurrency(sessions)
+  const items = await sessionDiscovery.scan(sessionDir)
+  return items.map(item => summarizeSession(item.info, item.usage))
 }
 
 export async function listSessionPage(options: { offset: number, limit: number, search: string }, sessionDir?: string): Promise<SessionPage> {
   const sessions = await getCachedHistory(sessionDir)
   const term = options.search.trim().toLowerCase()
   const filtered = term
-    ? sessions.filter(session =>
-        (session.name && session.name.toLowerCase().includes(term))
-        || session.firstMessage.toLowerCase().includes(term)
-        || session.cwd.toLowerCase().includes(term)
-        || session.id.toLowerCase().includes(term),
+    ? sessions.filter(({ info }) =>
+        (info.name && info.name.toLowerCase().includes(term))
+        || info.firstMessage.toLowerCase().includes(term)
+        || info.cwd.toLowerCase().includes(term)
+        || info.id.toLowerCase().includes(term),
       )
     : sessions
   const page = filtered.slice(options.offset, options.offset + options.limit)
-  const items = await Promise.all(page.map(async info => summarizeSession(info, await readSessionUsage(info))))
+  const items = page.map(({ info, usage }) => summarizeSession(info, usage))
   const next = options.offset + items.length
   return {
     items,
@@ -123,12 +205,11 @@ export async function listSessionPage(options: { offset: number, limit: number, 
 }
 
 export function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
-  return metrics.get(sessionDir || '', () => calculateSessionMetrics(sessionDir))
+  return metrics.get(sessionDirKey(sessionDir), () => calculateSessionMetrics(sessionDir))
 }
 
 async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
-  const rawSessions = await getCachedHistory(sessionDir)
-  const sessions = await summarizeSessionsWithConcurrency(rawSessions)
+  const sessions = await getCachedHistory(sessionDir)
   const workspaceSet = new Set<string>()
   const result: SessionMetrics = {
     sessions: sessions.length,
@@ -137,19 +218,15 @@ async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetr
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
     missingUsage: 0,
   }
-  for (const session of sessions) {
-    if (session.cwd)
-      workspaceSet.add(session.cwd)
-    result.messages += session.messageCount
-    if (!session.usage) {
-      result.missingUsage++
-      continue
-    }
-    result.usage.input += session.usage.input
-    result.usage.output += session.usage.output
-    result.usage.cacheRead += session.usage.cacheRead
-    result.usage.cacheWrite += session.usage.cacheWrite
-    result.usage.cost += session.usage.cost
+  for (const { info, usage } of sessions) {
+    if (info.cwd)
+      workspaceSet.add(info.cwd)
+    result.messages += info.messageCount
+    result.usage.input += usage.input
+    result.usage.output += usage.output
+    result.usage.cacheRead += usage.cacheRead
+    result.usage.cacheWrite += usage.cacheWrite
+    result.usage.cost += usage.cost
   }
   result.workspaces = workspaceSet.size
   return result
@@ -275,7 +352,7 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
   const file = await sessionFile(id, sessionDir)
   if (!file)
     return null
-  const { info, version, size, mtimeMs } = file
+  const { info, version, size, mtimeMs, stats } = file
   const detail = await details.get(info.path, version, size * 3, async () => {
     let raw: string
     try {
@@ -290,6 +367,7 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
       invalidateSessionIndex(sessionDir)
       return null
     }
+    seedSessionMetadata(info.path, raw, stats)
     // Open in memory: legacy migration must not rewrite the original file.
     const manager = SessionManager.inMemory(info.cwd, undefined, entries)
     const context = manager.buildSessionContext()
