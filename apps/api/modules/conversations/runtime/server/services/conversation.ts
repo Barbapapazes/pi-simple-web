@@ -1,6 +1,7 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent'
-import type { ConversationEvent, StreamingBehavior } from '@pi-simple-web/shared/conversations/types/conversation'
+import type { ConversationEvent, StreamingBehavior, ThinkingLevel } from '@pi-simple-web/shared/conversations/types/conversation'
 import type { SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
+import { thinkingLevels } from '@pi-simple-web/shared/conversations/types/conversation'
 import { conversationEntry } from '../../../../sessions/runtime/server/services/sessions.ts'
 
 export interface StreamConversationOptions {
@@ -8,10 +9,10 @@ export interface StreamConversationOptions {
   onSubscribed?: () => void
 }
 
-export function validateConversationInput(body: unknown): { message: string, id?: string, streamingBehavior?: StreamingBehavior } {
+export function validateConversationInput(body: unknown): { message: string, id?: string, streamingBehavior?: StreamingBehavior, thinkingLevel?: ThinkingLevel } {
   if (!body || typeof body !== 'object')
     throw new Error('A message is required.')
-  const { message, id, streamingBehavior } = body as Record<string, unknown>
+  const { message, id, streamingBehavior, thinkingLevel } = body as Record<string, unknown>
   if (typeof message !== 'string' || !message.trim())
     throw new Error('A message is required.')
   if (message.length > 100_000)
@@ -23,7 +24,11 @@ export function validateConversationInput(body: unknown): { message: string, id?
   }
   if (streamingBehavior !== undefined && !id)
     throw new Error('Queued messages require a session ID.')
-  return { message: message.trim(), id: id as string | undefined, ...(streamingBehavior ? { streamingBehavior } : {}) }
+  if (thinkingLevel !== undefined && !thinkingLevels.includes(thinkingLevel as ThinkingLevel))
+    throw new Error('Invalid reasoning level.')
+  if (thinkingLevel !== undefined && streamingBehavior !== undefined)
+    throw new Error('Reasoning level cannot change during an active response.')
+  return { message: message.trim(), id: id as string | undefined, ...(streamingBehavior ? { streamingBehavior } : {}), ...(thinkingLevel !== undefined ? { thinkingLevel: thinkingLevel as ThinkingLevel } : {}) }
 }
 
 // Keep the session and its observer alive if an input hook finishes just as the

@@ -15,6 +15,19 @@ test('chat accepts only non-empty, bounded messages and valid IDs', () => {
   }
 })
 
+test('reasoning is optional, accepts Pi levels, and cannot change with queued messages', () => {
+  for (const thinkingLevel of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh']) {
+    assert.deepEqual(validateConversationInput({ message: 'Hello', thinkingLevel }), { message: 'Hello', id: undefined, thinkingLevel })
+    assert.deepEqual(validateConversationInput({ message: 'Hello', id: 'session', thinkingLevel }), { message: 'Hello', id: 'session', thinkingLevel })
+    for (const streamingBehavior of ['steer', 'followUp']) {
+      assert.throws(() => validateConversationInput({ message: 'Hello', id: 'session', thinkingLevel, streamingBehavior }), /active response/)
+    }
+  }
+  for (const thinkingLevel of [null, '', 'default', 'invalid', 1, {}, ['high']]) {
+    assert.throws(() => validateConversationInput({ message: 'Hello', thinkingLevel }), /reasoning level/)
+  }
+})
+
 test('streams user, assistant deltas and tools, then returns the authoritative stored branch', async () => {
   const sessionManager = SessionManager.inMemory('/test')
   sessionManager.appendMessage({ role: 'user', content: 'Previous message', timestamp: 1 })

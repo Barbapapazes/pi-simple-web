@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
   }
   const sessionDir = useRuntimeConfig(event).piSessionDir || undefined
   if (input.id && (activeRuns.has(input.id) || startingRuns.has(input.id))) {
+    if (input.thinkingLevel !== undefined)
+      throw createError({ statusCode: 409, statusMessage: 'Reasoning level cannot change during an active response.' })
     if (!input.streamingBehavior)
       throw createError({ statusCode: 409, statusMessage: 'Choose steering or follow-up for an active response.' })
     let run = activeRuns.get(input.id)
@@ -100,6 +102,8 @@ export default defineEventHandler(async (event) => {
     const resourceLoader = await createConversationResourceLoader(cwd)
     ;({ session } = await createAgentSession({ cwd, sessionManager, resourceLoader }))
     await session.bindExtensions({})
+    if (input.thinkingLevel !== undefined)
+      session.setThinkingLevel(input.thinkingLevel)
     // Also lock newly created sessions by their real ID so reopening the tab
     // cannot start a second run while the original continues in the background.
     activeSessions.add(session.sessionId)

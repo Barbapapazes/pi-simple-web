@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import type { StreamingBehavior } from '@pi-simple-web/shared/conversations/types/conversation'
+import type { StreamingBehavior, ThinkingLevel } from '@pi-simple-web/shared/conversations/types/conversation'
+import { thinkingLevels } from '@pi-simple-web/shared/conversations/types/conversation'
 import { messageShortcut } from '@pi-simple-web/shared/conversations/utils/conversation-input'
 
-const props = defineProps<{ sessionId?: string, disabled?: boolean }>()
+const props = defineProps<{ sessionId?: string, disabled?: boolean, thinkingLevel?: string }>()
+const selectedThinkingLevel = ref<ThinkingLevel | 'default'>('default')
+const reasoningOptions = computed(() => [
+  { label: props.thinkingLevel ? `Session default (${props.thinkingLevel})` : 'Default reasoning', value: 'default' },
+  ...thinkingLevels.map(value => ({ label: value, value })),
+])
 const draft = ref('')
 const queuing = ref(false)
 const windows = ref(false)
@@ -33,7 +39,7 @@ async function submit(behavior: StreamingBehavior = 'steer') {
     }
   }
   else {
-    accepted = await send(message, props.sessionId)
+    accepted = await send(message, props.sessionId, selectedThinkingLevel.value === 'default' ? undefined : selectedThinkingLevel.value)
   }
   if (!accepted)
     draft.value = draft.value ? `${message}\n${draft.value}` : message
@@ -62,6 +68,13 @@ function onKeydown(event: KeyboardEvent) {
       <p v-for="(message, index) in pending.followUp" :key="`follow-${index}`" class="whitespace-pre-wrap break-words">
         <span class="font-semibold text-default">Follow-up:</span> {{ message }}
       </p>
+    </div>
+    <div class="flex items-center gap-2 px-3 text-xs text-muted">
+      <label for="reasoning-level">Reasoning</label>
+      <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" size="xs" color="neutral" variant="ghost" class="min-w-36" aria-label="Reasoning level" />
+      <UTooltip text="Applies to the next message. Pi adapts the level to the model’s capabilities.">
+        <UIcon name="i-lucide-info" class="size-3.5" tabindex="0" aria-label="Reasoning level applies to the next message and adapts to the model" />
+      </UTooltip>
     </div>
     <UChatPrompt v-model="draft" :placeholder="responding ? 'Steer Pi or queue a follow-up…' : 'Ask Pi anything…'" :disabled="blocked" :rows="2" :maxrows="10" variant="naked" class="rounded-none border-y border-violet-400/60 px-3 py-2" :ui="{ base: 'font-mono text-sm', footer: 'pt-1' }" autofocus aria-label="Message Pi" @submit="submit()">
       <template #footer>
