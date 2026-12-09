@@ -106,7 +106,7 @@ useHead({ title: () => `${session.value?.name || 'Session'} · Autobots` })
         <p v-if="isResponding && !conversation.connected" class="px-3 pb-2 text-xs text-muted" role="status">
           Reconnecting to the live response…
         </p>
-        <ConversationComposer :key="id" :session-id="id" :disabled="!session && !liveBranch" />
+        <ConversationComposer :key="id" :session-id="id" :thinking-level="session?.thinkingLevel" :disabled="!session && !liveBranch" />
         <ConversationStatus v-if="status" :status="status" :model="session?.model" :thinking-level="session?.thinkingLevel" />
       </div>
     </template>

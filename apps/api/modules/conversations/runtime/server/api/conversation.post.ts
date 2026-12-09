@@ -20,6 +20,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: error instanceof Error ? error.message : 'Invalid message.' })
   }
   if (input.id && activeRuns.has(input.id)) {
+    if (input.thinkingLevel !== undefined)
+      throw createError({ statusCode: 409, statusMessage: 'Reasoning level cannot change during an active response.' })
     if (!input.streamingBehavior)
       throw createError({ statusCode: 409, statusMessage: 'Choose steering or follow-up for an active response.' })
     try {
@@ -50,6 +52,8 @@ export default defineEventHandler(async (event) => {
     const resourceLoader = await createConversationResourceLoader(cwd)
     ;({ session } = await createAgentSession({ cwd, sessionManager, resourceLoader }))
     await session.bindExtensions({})
+    if (input.thinkingLevel !== undefined)
+      session.setThinkingLevel(input.thinkingLevel)
   }
   catch (error) {
     try {

@@ -1,4 +1,4 @@
-import type { ConversationEvent, ConversationQueue, StreamingBehavior } from '@pi-simple-web/shared/conversations/types/conversation'
+import type { ConversationEvent, ConversationQueue, StreamingBehavior, ThinkingLevel } from '@pi-simple-web/shared/conversations/types/conversation'
 import type { SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { ConversationEntry } from '@pi-simple-web/shared/types/conversation'
 import { readConversationStream } from '@pi-simple-web/shared/conversations/utils/stream'
@@ -217,7 +217,7 @@ export function useConversation() {
     }
   }
 
-  async function send(message: string, id?: string) {
+  async function send(message: string, id?: string, thinkingLevel?: ThinkingLevel) {
     if (state.value.busy || !message.trim())
       return false
     transport?.controller.abort()
@@ -229,7 +229,7 @@ export function useConversation() {
         method: 'POST',
         signal: current.controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, id }),
+        body: JSON.stringify({ message, id, thinkingLevel }),
       })
       if (!response.ok) {
         const error = await response.json().catch(() => null)
