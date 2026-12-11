@@ -71,13 +71,16 @@ function onKeydown(event: KeyboardEvent) {
     </div>
     <UChatPrompt v-model="draft" :placeholder="responding ? 'Steer Pi or queue a follow-up…' : 'Ask Pi anything…'" :disabled="blocked" :rows="2" :maxrows="10" variant="naked" class="rounded-none border-y border-violet-400/60 px-3 py-2" :ui="{ base: 'font-mono text-sm', footer: 'pt-1' }" autofocus aria-label="Message Pi" @submit="submit()">
       <template #footer>
-        <div class="ml-auto flex items-center gap-1">
+        <UFieldGroup size="sm" class="ml-auto">
+          <UTooltip text="Applies to the next message. Pi adapts the level to the model’s capabilities.">
+            <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" color="neutral" variant="ghost" class="min-w-36 rounded-none" aria-label="Reasoning level" />
+          </UTooltip>
           <UTooltip v-if="responding" text="Queue follow-up">
             <UButton type="button" icon="i-lucide-list-plus" :disabled="!draft.trim() || blocked" aria-label="Queue follow-up" color="neutral" variant="ghost" class="rounded-none" @click="submit('followUp')" />
           </UTooltip>
           <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" size="xs" color="neutral" variant="ghost" class="min-w-36" aria-label="Reasoning level" />
           <UButton type="submit" icon="i-lucide-arrow-up" :loading="queuing" :disabled="!draft.trim() || blocked" :aria-label="responding ? 'Steer response' : 'Send message'" color="neutral" variant="ghost" class="rounded-none" />
-        </div>
+        </UFieldGroup>
       </template>
     </UChatPrompt>
   </div>
