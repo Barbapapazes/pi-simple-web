@@ -124,6 +124,9 @@ test('paginates history, filters before slicing, and keeps metrics global', asyn
     assert.equal(empty.nextOffset, null)
     const metrics = await readSessionMetrics(root)
     assert.equal(metrics.sessions, 5)
+    const dayMs = 24 * 60 * 60 * 1000
+    const days = Math.max(1, Math.floor(Date.now() / dayMs) - Math.floor(Date.parse('2026-01-01T00:00:00.000Z') / dayMs) + 1)
+    assert.equal(metrics.sessionsPerDay, 5 / days)
     assert.equal(metrics.workspaces, 2)
     assert.equal(metrics.messages, 5)
     assert.equal(metrics.missingUsage, 0)
