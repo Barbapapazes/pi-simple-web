@@ -50,7 +50,7 @@ function refresh() {
 }
 const stats = computed(() => [
   { label: 'Total sessions', value: metrics.value?.sessions.toLocaleString() ?? '—', detail: '' },
-  { label: 'Workspaces', value: metrics.value?.workspaces.toLocaleString() ?? '—', detail: '' },
+  { label: 'Avg. sessions / day', value: metrics.value?.sessionsPerDay?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? '—', detail: 'Average since your first session, including inactive days through today (UTC).' },
   { label: 'Messages', value: metrics.value?.messages.toLocaleString() ?? '—', detail: '' },
   { label: 'Input tokens', value: metrics.value ? formatTokens(totalUsage.value.input) : '—', detail: `Cache read: ${formatTokens(totalUsage.value.cacheRead)} · write: ${formatTokens(totalUsage.value.cacheWrite)}` },
   { label: 'Output tokens', value: metrics.value ? formatTokens(totalUsage.value.output) : '—', detail: '' },
