@@ -78,7 +78,6 @@ function onKeydown(event: KeyboardEvent) {
           <UTooltip v-if="responding" text="Queue follow-up">
             <UButton type="button" icon="i-lucide-list-plus" :disabled="!draft.trim() || blocked" aria-label="Queue follow-up" color="neutral" variant="ghost" class="rounded-none" @click="submit('followUp')" />
           </UTooltip>
-          <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" size="xs" color="neutral" variant="ghost" class="min-w-36" aria-label="Reasoning level" />
           <UButton type="submit" icon="i-lucide-arrow-up" :loading="queuing" :disabled="!draft.trim() || blocked" :aria-label="responding ? 'Steer response' : 'Send message'" color="neutral" variant="ghost" class="rounded-none" />
         </UFieldGroup>
       </template>
