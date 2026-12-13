@@ -8,16 +8,13 @@ import { loadAndParseConfig } from '@cloudflare/config'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sourceDirectory = fileURLToPath(new URL('../.output/public/', import.meta.url))
 const context = { mode: 'production', isPreview: false }
-const { result } = await loadAndParseConfig(`${root}cloudflare.config.ts`, context)
-if (!result.success)
-  throw result.error
-
-const { worker, accountId, complianceRegion } = result.data
+const { config } = await loadAndParseConfig(`${root}cloudflare.config.ts`, context)
+const { worker, accountId, complianceRegion } = config
 if (!worker || worker.entrypoint)
   throw new Error('Cloudflare deployment must be assets-only')
 
 await access(`${sourceDirectory}index.html`)
 await cleanBuildOutputDir(root)
-await writeRootConfig(root, { accountId, complianceRegion }, context)
+await writeRootConfig({ root, settings: { accountId, complianceRegion }, buildContext: context })
 await writeWorkerConfig({ root, config: worker })
 await writeAssets({ root, sourceDirectory })

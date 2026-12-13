@@ -18,12 +18,12 @@
     "typecheck": "pnpm --filter './apps/*' typecheck"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^9.5.1",
-    "@comark/nuxt": "^0.7.0",
-    "@earendil-works/pi-coding-agent": "^1.0.1",
+    "@antfu/eslint-config": "^10.0.0",
+    "@comark/nuxt": "^0.10.1",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
     "@pi-simple-web/shared": "workspace:*",
-    "eslint": "^10.12.0",
-    "typescript": "^5.9.3",
-    "vue-tsc": "^3.3.12"
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.4.1"
   }
 }

@@ -1,4 +1,5 @@
 import type { SessionPage } from '@pi-simple-web/shared/sessions/types/sessions'
+import type { DefineInfiniteQueryOptions } from '@pinia/colada'
 import { useInfiniteQuery } from '@pinia/colada'
 
 export function useSessions() {
@@ -20,7 +21,7 @@ export function useSessions() {
   })
   onScopeDispose(() => clearTimeout(searchTimer))
 
-  const query = useInfiniteQuery<SessionPage, Error, number>(() => {
+  const query = useInfiniteQuery((): DefineInfiniteQueryOptions<SessionPage, Error, number> => {
     // Capture filters with the key so an in-flight page cannot use newer filters.
     const term = debouncedSearch.value
     return {
