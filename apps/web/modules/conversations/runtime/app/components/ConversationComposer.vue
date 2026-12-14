@@ -73,7 +73,7 @@ function onKeydown(event: KeyboardEvent) {
       <template #footer>
         <UFieldGroup size="sm" class="ml-auto">
           <UTooltip text="Applies to the next message. Pi adapts the level to the model’s capabilities.">
-            <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" color="neutral" variant="ghost" class="min-w-36 rounded-none" aria-label="Reasoning level" />
+            <USelect id="reasoning-level" v-model="selectedThinkingLevel" :items="reasoningOptions" :disabled="blocked || responding" size="xs" color="neutral" variant="ghost" class="min-w-36 rounded-none" aria-label="Reasoning level" />
           </UTooltip>
           <UTooltip v-if="responding" text="Queue follow-up">
             <UButton type="button" icon="i-lucide-list-plus" :disabled="!draft.trim() || blocked" aria-label="Queue follow-up" color="neutral" variant="ghost" class="rounded-none" @click="submit('followUp')" />
