@@ -6,12 +6,8 @@ defineProps<{ status: SessionStatus, model?: SessionDetail['model'], thinkingLev
 </script>
 
 <template>
-  <div class="mt-3 space-y-1 font-mono text-xs text-muted" aria-label="Session usage">
-    <UTooltip :text="status.workspace" :ui="{ content: 'max-w-sm', text: 'whitespace-normal break-all' }">
-      <div tabindex="0" class="truncate">
-        {{ status.workspace }}<span v-if="status.gitBranch"> ({{ status.gitBranch }})</span>
-      </div>
-    </UTooltip>
+  <div class="mt-3 space-y-1 font-mono text-[0.6875rem] leading-4 text-muted" aria-label="Session usage">
+    <div v-if="status.gitBranch" class="truncate">{{ status.gitBranch }}</div>
     <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
         <UTooltip :text="`Input tokens: ${status.input.toLocaleString()}`">
