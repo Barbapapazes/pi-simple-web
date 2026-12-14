@@ -211,9 +211,13 @@ export function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics>
 async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
   const sessions = await getCachedHistory(sessionDir)
   const workspaceSet = new Set<string>()
+  const dayMs = 24 * 60 * 60 * 1000
+  const today = Math.floor(Date.now() / dayMs)
+  let firstDay = today
   const result: SessionMetrics = {
     sessions: sessions.length,
     workspaces: 0,
+    sessionsPerDay: 0,
     messages: 0,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
     missingUsage: 0,
@@ -221,6 +225,10 @@ async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetr
   for (const { info, usage } of sessions) {
     if (info.cwd)
       workspaceSet.add(info.cwd)
+    const created = info.created.getTime()
+    const timestamp = Number.isFinite(created) ? created : info.modified.getTime()
+    if (Number.isFinite(timestamp))
+      firstDay = Math.min(firstDay, Math.floor(timestamp / dayMs))
     result.messages += info.messageCount
     result.usage.input += usage.input
     result.usage.output += usage.output
@@ -229,6 +237,7 @@ async function calculateSessionMetrics(sessionDir?: string): Promise<SessionMetr
     result.usage.cost += usage.cost
   }
   result.workspaces = workspaceSet.size
+  result.sessionsPerDay = sessions.length / (today - firstDay + 1)
   return result
 }
 

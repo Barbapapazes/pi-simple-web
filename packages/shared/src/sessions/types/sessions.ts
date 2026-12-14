@@ -28,6 +28,7 @@ export interface SessionPage {
 export interface SessionMetrics {
   sessions: number
   workspaces: number
+  sessionsPerDay: number
   messages: number
   usage: SessionUsage
   missingUsage: number
