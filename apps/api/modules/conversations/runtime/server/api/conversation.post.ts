@@ -1,11 +1,13 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { createAgentSession, SessionManager } from '@earendil-works/pi-coding-agent'
 import { conversationEntry, findSessionInfo, invalidateSessionIndex } from '../../../../sessions/runtime/server/services/sessions'
 import { liveStatus, workspaceStatus } from '../../../../sessions/runtime/server/services/status'
 import { createConversationResourceLoader, disposeConversationSession } from '../services/agent'
 import { createConversationRun, streamConversation, validateConversationInput } from '../services/conversation'
+import { reserveConversation } from '../services/conversation-requests'
 import { activeRuns, activeSessions, createLiveConversation, liveConversations, startingRuns } from '../services/live-conversations'
 import { observeConversation } from '../services/observe-conversation'
 
@@ -24,6 +26,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: error instanceof Error ? error.message : 'Invalid message.' })
   }
   const sessionDir = useRuntimeConfig(event).piSessionDir || undefined
+  const key = getHeader(event, 'idempotency-key')
+  if (key !== undefined && (input.id || !/^[\w.:-]{1,128}$/.test(key) || !getHeader(event, 'accept')?.includes('application/json'))) {
+    throw createError({ statusCode: 400, statusMessage: 'Idempotency-Key requires a new conversation, a valid key and a JSON receipt.' })
+  }
   if (input.id && (activeRuns.has(input.id) || startingRuns.has(input.id))) {
     if (input.thinkingLevel !== undefined)
       throw createError({ statusCode: 409, statusMessage: 'Reasoning level cannot change during an active response.' })
@@ -57,6 +63,14 @@ export default defineEventHandler(async (event) => {
   const lock = input.id || crypto.randomUUID()
   if (activeSessions.has(lock))
     throw createError({ statusCode: 409, statusMessage: 'This session is already responding.' })
+  const reservation = key ? reserveConversation(sessionDir || join(homedir(), '.pi', 'agent'), key, input) : undefined
+  if (reservation?.status === 'conflict')
+    throw createError({ statusCode: 409, statusMessage: 'Idempotency key reused with different input.' })
+  if (reservation?.status === 'pending')
+    throw createError({ statusCode: 409, statusMessage: 'Conversation startup is unresolved.' })
+  if (reservation?.status === 'accepted')
+    return { status: reservation.status, id: reservation.id }
+
   activeSessions.add(lock)
 
   let resolveStarting: ((run: ConversationRun) => void) | undefined
@@ -73,7 +87,7 @@ export default defineEventHandler(async (event) => {
   let session: AgentSession | undefined
   let live: ReturnType<typeof createLiveConversation>
   let run: ConversationRun
-  let response: ReturnType<typeof observeConversation>
+  let response: ReturnType<typeof observeConversation> | { status: 'accepted', id: string }
   let workspacePromise: ReturnType<typeof workspaceStatus>
   try {
     const info = input.id ? await findSessionInfo(input.id, sessionDir) : undefined
@@ -111,10 +125,21 @@ export default defineEventHandler(async (event) => {
     live = createLiveConversation(session.sessionId, session.sessionManager.getCwd(), session.sessionManager.getBranch().map(conversationEntry))
     liveConversations.set(session.sessionId, live)
     invalidateSessionIndex(sessionDir)
-    // Attach before starting; losing this observer never cancels the owned agent.
-    response = observeConversation(event, live)
+    if (reservation?.status === 'reserved') {
+      // The receipt acknowledges ownership, not completion. Do not attach an SSE observer.
+      await workspacePromise
+      response = { status: 'accepted', id: session.sessionId }
+      setResponseStatus(event, 202)
+      reservation.accept(session.sessionId)
+    }
+    else {
+      // Attach before starting; losing this observer never cancels the owned agent.
+      response = observeConversation(event, live)
+    }
   }
   catch (error) {
+    if (reservation?.status === 'reserved')
+      reservation.cancel()
     rejectStarting?.(error)
     if (input.id)
       startingRuns.delete(input.id)
