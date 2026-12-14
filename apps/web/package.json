@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nuxt build",
     "generate": "nuxt generate",
-    "build:cloudflare": "nuxt generate && node scripts/build-cloudflare.ts",
+    "build:cloudflare": "NUXT_PUBLIC_API_BASE=/ nuxt generate && node scripts/build-cloudflare.ts",
     "deploy": "pnpm build:cloudflare && cf deploy --prebuilt",
     "deploy:check": "pnpm build:cloudflare && cf deploy --prebuilt --dry-run",
     "dev": "nuxt dev --host 127.0.0.1 --port 3000",
@@ -31,6 +31,8 @@
     "@cloudflare/build-output-utils": "1.0.2",
     "@cloudflare/config": "1.1.1",
     "cf": "1.1.0",
+    "esbuild": "0.28.2",
+    "jose": "^6.3.1",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.1"
   }

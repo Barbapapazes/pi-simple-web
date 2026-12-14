@@ -17,7 +17,7 @@ pnpm dev
 
 This starts the Nuxt web app on `http://127.0.0.1:3000` and the Nuxt API on `http://127.0.0.1:3001`. Run either separately with `pnpm --filter @pi-simple-web/web dev` or `pnpm --filter @pi-simple-web/api dev`.
 
-The browser calls the API directly using public runtime configuration `NUXT_PUBLIC_API_BASE` (default `http://127.0.0.1:3001`, without `/api`). There is no web API proxy. The API permits `http://127.0.0.1:3000` and `http://localhost:3000` by default. Set `NUXT_ALLOWED_ORIGINS` on the API to a comma-separated list of exact frontend origins (scheme, host, port) for other deployments. Both apps remain Nuxt applications. The API owns all Pi credentials, sessions, workspaces, and agent processes; the frontend does not need Pi installed or configured.
+The browser calls the API directly using public runtime configuration `NUXT_PUBLIC_API_BASE` (default `http://127.0.0.1:3001`, without `/api`). Only the Cloudflare deployment includes a same-origin API proxy. The API permits `http://127.0.0.1:3000` and `http://localhost:3000` by default. Set `NUXT_ALLOWED_ORIGINS` on the API to a comma-separated list of exact frontend origins (scheme, host, port) for other deployments. Both apps remain Nuxt applications. The API owns all Pi credentials, sessions, workspaces, and agent processes; the frontend does not need Pi installed or configured.
 
 ## Session storage
 
@@ -49,7 +49,7 @@ Agent ownership and reconnect registries are process-local. Run a **single API p
 
 ### Cloudflare static frontend (barbabot.soubiran.dev)
 
-The frontend deploys with Cloudflare's [`cf` CLI](https://blog.cloudflare.com/cloudflare-cf-cli-launch/). `apps/web/cloudflare.config.ts` configures the custom domain `barbabot.soubiran.dev`, disables `workers.dev` and preview URLs, and enables SPA fallback for deep links such as `/sessions/:id`. There is no Worker entrypoint or SSR: only Nuxt's generated `.output/public` assets are uploaded. The API is **not** deployed to Cloudflare.
+The frontend deploys with Cloudflare's [`cf` CLI](https://blog.cloudflare.com/cloudflare-cf-cli-launch/). `apps/web/cloudflare.config.ts` configures the custom domain `barbabot.soubiran.dev`, disables `workers.dev` and preview URLs, and enables SPA fallback for deep links such as `/sessions/:id`. Nuxt remains a static SPA. The Cloudflare build sets `NUXT_PUBLIC_API_BASE=/` so the browser uses its own origin. `/api/*` runs `apps/web/worker.mjs` first and streams requests over the `API` Workers VPC service through the existing `autobots` tunnel to `127.0.0.1:4001`. The API stays on the Pi.
 
 Use Node.js 22.18+ (or 24) and install dependencies with `pnpm install`. Authenticate once:
 
@@ -64,14 +64,14 @@ For non-interactive deployments, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCO
 pnpm deploy:web:check
 
 # Generate the SPA and deploy production to the configured custom domain:
-NUXT_PUBLIC_API_BASE=https://your-api.example.com pnpm deploy:web
+pnpm deploy:web
 ```
 
-Replace the example API origin with the address reachable from visitors' browsers (without `/api`). Unlike the optional Node frontend below, static hosting bakes `NUXT_PUBLIC_API_BASE` into assets **at build time**; changing it requires rebuilding and redeploying. If omitted, it remains `http://127.0.0.1:3001`, meaning the visitor's own machine, not the Cloudflare host. Set `NUXT_ALLOWED_ORIGINS=https://barbabot.soubiran.dev` on the separately hosted API. Use HTTPS for a hosted API and protect it with authentication/access control; CORS alone is not protection.
+**Before deploying**, protect the entire frontend hostname with Cloudflare Access. Every user allowed by this application can run the agent. `apps/web/worker.mjs` verifies the Access signature, issuer, expiration, email claim and frontend application audience before using the private service. If recreating the Access app or VPC service, update the audience or binding ID respectively. Keep `NUXT_ALLOWED_ORIGINS=https://barbabot.soubiran.dev` on the API. The public `barbabot-api.soubiran.dev` route has separate Access rules for Laravel conversations; the Worker does not use it. Verify signed-out requests to both hosts require login, then sign in and check `/api/sessions` returns JSON and a conversation streams from the frontend hostname.
 
-The pinned `cf` beta does not accept an asset source directory in `cloudflare.config.ts`. `apps/web/scripts/build-cloudflare.ts` uses Cloudflare's build-output utilities to package the generated assets into `.cloudflare/output/v0`, then `cf deploy --prebuilt` deploys that output. Use the scripts above rather than bare `cf deploy`, whose automatic Nuxt configuration targets a server build. This setup does not create preview deployments or deploy pull requests.
+The pinned `cf` beta does not accept an asset source directory in `cloudflare.config.ts`. `apps/web/scripts/build-cloudflare.ts` uses Cloudflare's build-output utilities to package the proxy and generated assets into `.cloudflare/output/v1`, then `cf deploy --prebuilt` deploys that output. Use the scripts above rather than bare `cf deploy`, whose automatic Nuxt configuration targets a server build. This setup does not create preview deployments or deploy pull requests.
 
-Cloudflare Workers Builds is connected to `Barbapapazes/pi-simple-web`, branch `main`, for the existing `pi-simple-web` service. Its repository root is `/`, build command is `pnpm --filter @pi-simple-web/web build:cloudflare`, and deploy command is `cd apps/web && pnpm exec cf deploy --prebuilt`. Previews are disabled. Keep `NUXT_PUBLIC_API_BASE` in the production build environment; pushes to `main` rebuild and deploy automatically.
+Cloudflare Workers Builds is connected to `Barbapapazes/pi-simple-web`, branch `main`, for the existing `pi-simple-web` service. Its repository root is `/`, build command is `pnpm --filter @pi-simple-web/web build:cloudflare`, and deploy command is `cd apps/web && pnpm exec cf deploy --prebuilt`. Previews are disabled. No API base environment variable is needed; pushes to `main` rebuild and deploy automatically.
 
 ### Optional Node-hosted frontend and API
 
