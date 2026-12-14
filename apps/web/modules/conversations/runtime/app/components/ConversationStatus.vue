@@ -6,7 +6,7 @@ defineProps<{ status: SessionStatus, model?: SessionDetail['model'], thinkingLev
 </script>
 
 <template>
-  <div class="mt-3 space-y-1 font-mono text-[0.6875rem] leading-4 text-muted" aria-label="Session usage">
+  <div class="mt-3 space-y-1 font-mono text-[0.6875rem] leading-4 text-muted sm:text-xs" aria-label="Session usage">
     <div v-if="status.gitBranch" class="truncate">{{ status.gitBranch }}</div>
     <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
