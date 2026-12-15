@@ -38,6 +38,25 @@ test('discovers sessions, reads the branch without rewriting, and rejects unknow
   }
 })
 
+test('custom session kind survives discovery and detail reads without becoming a message', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pi-web-kind-'))
+  try {
+    const timestamp = new Date().toISOString()
+    const entries = [
+      { type: 'session', version: 3, id: 'review', timestamp, cwd: '/test' },
+      { type: 'custom', id: 'kind', parentId: null, timestamp, customType: 'pi-simple-web:session-kind', data: { kind: 'review' } },
+    ]
+    await writeFile(join(root, 'review.jsonl'), entries.map(entry => JSON.stringify(entry)).join('\n'))
+    const page = await listSessionPage({ offset: 0, limit: 10, search: '' }, root)
+    assert.equal(page.items[0]?.kind, 'review')
+    assert.equal(page.items[0]?.messageCount, 0)
+    assert.equal((await readSession('review', root))?.kind, 'review')
+  }
+  finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('legacy sessions migrate only in memory and empty directories are supported', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pi-web-legacy-'))
   try {

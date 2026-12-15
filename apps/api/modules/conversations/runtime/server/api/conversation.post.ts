@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentSession, SessionManager } from '@earendil-works/pi-coding-agent'
 import { completionListener, pushStore } from '../../../../../server/services/notifications'
+import { sessionKindEntry } from '../../../../sessions/runtime/server/services/session-kind'
 import { conversationEntry, findSessionInfo, invalidateSessionIndex } from '../../../../sessions/runtime/server/services/sessions'
 import { liveStatus, workspaceStatus } from '../../../../sessions/runtime/server/services/status'
 import { createConversationResourceLoader, disposeConversationSession } from '../services/agent'
@@ -117,6 +118,8 @@ export default defineEventHandler(async (event) => {
     }
     const resourceLoader = await createConversationResourceLoader(cwd)
     ;({ session } = await createAgentSession({ cwd, sessionManager, resourceLoader }))
+    if (input.metadata)
+      session.sessionManager.appendCustomEntry(sessionKindEntry, input.metadata)
     await session.bindExtensions({})
     if (input.thinkingLevel !== undefined)
       session.setThinkingLevel(input.thinkingLevel)

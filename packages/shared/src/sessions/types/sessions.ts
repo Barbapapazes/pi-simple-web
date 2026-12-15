@@ -8,7 +8,11 @@ export interface SessionUsage {
   cost: number
 }
 
+export const sessionKinds = ['chat', 'review', 'comment', 'issue', 'conflict'] as const
+export type SessionKind = typeof sessionKinds[number]
+
 export interface SessionSummary {
+  kind?: SessionKind
   id: string
   name?: string
   cwd: string

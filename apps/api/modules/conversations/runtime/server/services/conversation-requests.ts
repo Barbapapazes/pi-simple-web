@@ -14,11 +14,14 @@ function digest(value: string) {
 
 // Persist the reservation before any asynchronous session setup. A process crash
 // with an unresolved reservation must not silently start a second conversation.
-export function reserveConversation(directory: string, key: string, input: { message: string, thinkingLevel?: string }): Reservation {
+export function reserveConversation(directory: string, key: string, input: { message: string, thinkingLevel?: string, metadata?: { kind: string } }): Reservation {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(directory, 'conversation-requests.sqlite'))
   const request = digest(key)
-  const hash = digest(JSON.stringify([input.message, input.thinkingLevel ?? null]))
+  const fields = [input.message, input.thinkingLevel ?? null]
+  if (input.metadata)
+    fields.push(input.metadata.kind)
+  const hash = digest(JSON.stringify(fields))
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS conversation_requests (
       request TEXT PRIMARY KEY,

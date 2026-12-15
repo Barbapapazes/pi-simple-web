@@ -111,7 +111,7 @@ const groups = computed(() => {
             @focus="onItemFocus(session, $event)"
             @blur="preview.leave()"
           >
-            <UIcon name="i-lucide-message-square" class="size-4 shrink-0 opacity-60" />
+            <SessionKindIcon :kind="session.kind" />
             <span class="truncate">{{ session.name || session.firstMessage || 'Untitled session' }}</span>
           </NuxtLink>
         </div>
