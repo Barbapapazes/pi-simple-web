@@ -1,7 +1,8 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent'
 import type { ConversationEvent, StreamingBehavior, ThinkingLevel } from '@pi-simple-web/shared/conversations/types/conversation'
-import type { SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
+import type { SessionKind, SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
 import { thinkingLevels } from '@pi-simple-web/shared/conversations/types/conversation'
+import { readSessionKind } from '../../../../sessions/runtime/server/services/session-kind.ts'
 import { conversationEntry } from '../../../../sessions/runtime/server/services/sessions.ts'
 
 export interface StreamConversationOptions {
@@ -9,10 +10,10 @@ export interface StreamConversationOptions {
   onSubscribed?: () => void
 }
 
-export function validateConversationInput(body: unknown): { message: string, id?: string, streamingBehavior?: StreamingBehavior, thinkingLevel?: ThinkingLevel } {
+export function validateConversationInput(body: unknown): { message: string, id?: string, streamingBehavior?: StreamingBehavior, thinkingLevel?: ThinkingLevel, metadata?: { kind: SessionKind } } {
   if (!body || typeof body !== 'object')
     throw new Error('A message is required.')
-  const { message, id, streamingBehavior, thinkingLevel } = body as Record<string, unknown>
+  const { message, id, streamingBehavior, thinkingLevel, metadata } = body as Record<string, unknown>
   if (typeof message !== 'string' || !message.trim())
     throw new Error('A message is required.')
   if (message.length > 100_000)
@@ -28,7 +29,16 @@ export function validateConversationInput(body: unknown): { message: string, id?
     throw new Error('Invalid reasoning level.')
   if (thinkingLevel !== undefined && streamingBehavior !== undefined)
     throw new Error('Reasoning level cannot change during an active response.')
-  return { message: message.trim(), id: id as string | undefined, ...(streamingBehavior ? { streamingBehavior } : {}), ...(thinkingLevel !== undefined ? { thinkingLevel: thinkingLevel as ThinkingLevel } : {}) }
+  const kind = readSessionKind(metadata)
+  if (metadata !== undefined && (!kind || id))
+    throw new Error('A valid session kind can only be supplied for new conversations.')
+  return {
+    message: message.trim(),
+    id: id as string | undefined,
+    ...(kind ? { metadata: { kind } } : {}),
+    ...(streamingBehavior ? { streamingBehavior } : {}),
+    ...(thinkingLevel !== undefined ? { thinkingLevel: thinkingLevel as ThinkingLevel } : {}),
+  }
 }
 
 // Keep the session and its observer alive if an input hook finishes just as the

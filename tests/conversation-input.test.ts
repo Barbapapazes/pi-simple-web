@@ -7,6 +7,13 @@ import { messageShortcut } from '@pi-simple-web/shared/conversations/utils/conve
 import { createConversationEmitter, createConversationRun, streamConversation, validateConversationInput } from '../apps/api/modules/conversations/runtime/server/services/conversation.ts'
 import { sessionUsage } from '../apps/api/modules/sessions/runtime/server/services/status.ts'
 
+test('only new conversations accept a known metadata kind', () => {
+  const metadata = { kind: 'review' }
+  assert.deepEqual(validateConversationInput({ message: 'Hi', metadata }).metadata, metadata)
+  assert.throws(() => validateConversationInput({ message: 'Hi', metadata, id: 'existing' }))
+  assert.throws(() => validateConversationInput({ message: 'Hi', metadata: { kind: 'unknown' } }))
+})
+
 test('chat accepts only non-empty, bounded messages and valid IDs', () => {
   assert.deepEqual(validateConversationInput({ message: '  Hello Pi  ', id: 'session-id' }), { message: 'Hello Pi', id: 'session-id' })
   assert.deepEqual(validateConversationInput({ message: 'Hello' }), { message: 'Hello', id: undefined })

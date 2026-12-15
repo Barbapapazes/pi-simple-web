@@ -183,7 +183,7 @@ export async function listSessions(sessionDir?: string): Promise<SessionInfo[]> 
 
 export async function listSessionSummaries(sessionDir?: string): Promise<SessionSummary[]> {
   const items = await sessionDiscovery.scan(sessionDir)
-  return items.map(item => summarizeSession(item.info, item.usage))
+  return items.map(item => summarizeSession(item.info, item.usage, item.kind))
 }
 
 export async function listSessionPage(options: { offset: number, limit: number, search: string }, sessionDir?: string): Promise<SessionPage> {
@@ -198,7 +198,7 @@ export async function listSessionPage(options: { offset: number, limit: number, 
       )
     : sessions
   const page = filtered.slice(options.offset, options.offset + options.limit)
-  const items = page.map(({ info, usage }) => summarizeSession(info, usage))
+  const items = page.map(({ info, usage, kind }) => summarizeSession(info, usage, kind))
   const next = options.offset + items.length
   return {
     items,
@@ -220,11 +220,12 @@ function safeIsoString(date: Date, fallback?: Date): string {
   return new Date(0).toISOString()
 }
 
-export function summarizeSession(session: SessionInfo, usage: SessionUsage | null = null): SessionSummary {
+export function summarizeSession(session: SessionInfo, usage: SessionUsage | null = null, kind?: SessionSummary['kind']): SessionSummary {
   const modified = safeIsoString(session.modified)
   const created = safeIsoString(session.created, session.modified)
   return {
     id: session.id,
+    kind,
     name: session.name,
     cwd: session.cwd,
     created,
@@ -347,7 +348,7 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
       invalidateSessionIndex(sessionDir)
       return null
     }
-    seedSessionMetadata(info.path, raw, stats)
+    const metadata = seedSessionMetadata(info.path, raw, stats)
     // Open in memory: legacy migration must not rewrite the original file.
     const manager = SessionManager.inMemory(info.cwd, undefined, entries)
     const context = manager.buildSessionContext()
@@ -364,7 +365,7 @@ export async function readSession(id: string, sessionDir?: string): Promise<Sess
       }
     }
     return {
-      ...summarizeSession(info, status),
+      ...summarizeSession(info, status, metadata?.kind),
       version,
       // The discovery index may predate writes to this file.
       messageCount,

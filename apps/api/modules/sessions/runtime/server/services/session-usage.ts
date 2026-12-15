@@ -1,7 +1,8 @@
 import type { SessionInfo } from '@earendil-works/pi-coding-agent'
-import type { SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions'
+import type { SessionKind, SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { Stats } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
+import { readSessionKind, sessionKindEntry } from './session-kind.ts'
 
 export const DAY_MS = 86_400_000
 
@@ -17,6 +18,7 @@ interface DayUsage extends SessionUsage {
 
 export interface CachedSessionMeta {
   daily: Map<number, DayUsage>
+  kind?: SessionKind
   info: SessionInfo
   usage: SessionUsage
   version: string
@@ -108,6 +110,7 @@ function recordUsage(day: DayUsage, source: Record<string, unknown>, request: bo
 
 export function parseSessionMetadata(content: string, filePath: string, stats: Stats): CachedSessionMeta | null {
   let header: Record<string, unknown> | null = null
+  let kind: SessionKind | undefined
   let messageCount = 0
   let firstMessage = ''
   let name: string | undefined
@@ -154,7 +157,10 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
           }
           else {
             const type = entry.type
-            if (type === 'session_info') {
+            if (type === 'custom' && entry.customType === sessionKindEntry) {
+              kind ??= readSessionKind(entry.data)
+            }
+            else if (type === 'session_info') {
               name = typeof entry.name === 'string' ? entry.name.trim() || undefined : undefined
             }
             else if (type === 'usage' || type === 'compaction' || type === 'branch_summary') {
@@ -221,6 +227,7 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
   const created = !Number.isNaN(headerTime) ? new Date(headerTime) : modified
 
   return {
+    kind,
     version: statVersion(stats),
     info: {
       path: filePath,

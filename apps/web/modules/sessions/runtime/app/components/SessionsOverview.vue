@@ -179,6 +179,7 @@ useHead({ title: 'Sessions · Autobots' })
                     @blur="preview.leave()"
                   >
                     <p class="truncate font-medium text-highlighted group-hover:text-primary">
+                      <SessionKindIcon :kind="session.kind" class="mr-1" />
                       {{ truncateTitle(session.name || session.firstMessage || 'Untitled session') }}
                     </p>
                     <p v-if="session.name && session.firstMessage" class="mt-1 truncate text-xs text-muted">

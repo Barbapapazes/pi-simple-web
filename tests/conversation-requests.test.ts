@@ -16,6 +16,7 @@ test('reserves one startup and replays its durable receipt without rerunning the
   assert.deepEqual(reserveConversation(dir, 'one', input), { status: 'accepted', id: 'session-1' })
   assert.equal(reserveConversation(dir, 'one', { message: 'Changed' }).status, 'conflict')
   assert.equal(reserveConversation(dir, 'one', { ...input, thinkingLevel: 'high' }).status, 'conflict')
+  assert.equal(reserveConversation(dir, 'one', { ...input, metadata: { kind: 'review' } }).status, 'conflict')
   const second = reserveConversation(dir, 'two', input)
   assert.equal(second.status, 'reserved')
   second.cancel()
