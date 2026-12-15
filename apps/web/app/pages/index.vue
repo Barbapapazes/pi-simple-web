@@ -1,3 +1,7 @@
+<script setup lang="ts">
+definePageMeta({ redirect: '/new' })
+</script>
+
 <template>
-  <SessionsOverview />
+  <div />
 </template>

@@ -73,7 +73,7 @@ const groups = computed(() => {
 <template>
   <UButton to="/new" color="primary" class="shrink-0" icon="i-lucide-plus" :label="collapsed ? undefined : 'New conversation'" :block="!collapsed" :square="collapsed" aria-label="New conversation" />
   <UNavigationMenu
-    :items="[{ label: 'All sessions', icon: 'i-lucide-layout-dashboard', to: '/', exact: true }]"
+    :items="[{ label: 'All sessions', icon: 'i-lucide-layout-dashboard', to: '/sessions', exact: true }]"
     :collapsed="collapsed"
     orientation="vertical"
     class="shrink-0"
