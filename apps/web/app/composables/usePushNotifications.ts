@@ -120,7 +120,7 @@ export function usePushNotifications() {
         return hide()
       clearInterval(timer)
       report(session)
-      timer = setInterval(() => report(session), 15_000)
+      timer = setInterval(report, 15_000, session)
     }
 
     const stop = watch(() => route.params.id, sync, { immediate: true })
