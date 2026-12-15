@@ -83,6 +83,9 @@ useHead({ title: 'Sessions · Autobots' })
     </template>
 
     <template #body>
+      <SessionUsageChart v-if="metrics?.daily?.length" :daily="metrics.daily" />
+      <USkeleton v-else-if="!metrics && !metricsError" class="h-72 shrink-0" />
+
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
         <div v-for="stat in stats" :key="stat.label" class="min-w-0 rounded-lg border border-default p-3 sm:p-5">
           <div>

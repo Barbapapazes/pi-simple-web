@@ -3,7 +3,7 @@ import type { SessionMetrics } from '@pi-simple-web/shared/sessions/types/sessio
 export function useSessionMetrics() {
   const apiBase = useRuntimeConfig().public.apiBase
   return useQuery({
-    key: ['sessions', 'metrics'],
+    key: ['sessions', 'metrics', new Date().toISOString().slice(0, 10)],
     query: () => $fetch<SessionMetrics>('/api/sessions/metrics', { baseURL: apiBase, credentials: 'include' }),
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 24 * 60 * 60 * 1000,
