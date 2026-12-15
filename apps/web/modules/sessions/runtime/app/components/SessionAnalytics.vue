@@ -64,11 +64,8 @@ const details = computed(() => {
         </div>
       </div>
     </div>
-    <p class="text-xs text-muted">
-      <template v-if="metrics.previous">
-        Compared with the preceding {{ metrics.days }} days.
-      </template>
-      Sessions count once per period with creation or activity. Each assistant response counts as a request. Active days require a request.
+    <p v-if="metrics.previous" class="text-xs text-muted">
+      Compared with the preceding {{ metrics.days }} days.
     </p>
     <SessionUsageChart :metrics="metrics" />
     <UButton block color="neutral" variant="outline" :trailing-icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" :aria-expanded="expanded" @click="expanded = !expanded">
