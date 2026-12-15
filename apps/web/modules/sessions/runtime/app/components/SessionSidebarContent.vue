@@ -92,7 +92,7 @@ const groups = computed(() => {
     <p v-if="isPending && !error" class="px-2 text-xs text-muted" role="status">
       Loading sessions…
     </p>
-    <nav v-if="!isPending || sessions.length" aria-label="Session history" class="min-h-0 flex-1 space-y-6 overflow-y-auto" @scroll.passive="preview.close()">
+    <nav v-if="!isPending || sessions.length" aria-label="Session history" class="min-h-24 flex-1 space-y-6 overflow-y-auto" @scroll.passive="preview.close()">
       <div v-for="group in groups" :key="group.label">
         <h2 v-if="group.label !== 'Conversations'" class="mb-2 px-2 text-xs font-medium text-muted">
           {{ group.label }}

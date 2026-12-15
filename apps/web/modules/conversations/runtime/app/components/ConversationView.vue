@@ -111,11 +111,13 @@ useHead({ title: () => `${session.value?.name || 'Session'} · Autobots` })
         <div v-if="!followTail" class="absolute inset-x-0 bottom-full z-10 mb-2 flex justify-center pointer-events-none">
           <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-arrow-down" label="Jump to latest" class="pointer-events-auto" @click="jumpToLatest" />
         </div>
-        <p v-if="isResponding && conversation.reconnecting" class="px-3 pb-2 text-xs text-muted" role="status">
-          Reconnecting to the live response…
-        </p>
-        <ConversationComposer :key="id" :session-id="id" :thinking-level="session?.thinkingLevel" :disabled="!session && !liveBranch" />
-        <ConversationStatus v-if="status" :status="status" :model="session?.model" :thinking-level="session?.thinkingLevel" />
+        <div class="pointer-coarse:max-h-[calc(var(--pi-height,100dvh)*0.55)] pointer-coarse:overflow-y-auto">
+          <p v-if="isResponding && conversation.reconnecting" class="px-3 pb-2 text-xs text-muted" role="status">
+            Reconnecting to the live response…
+          </p>
+          <ConversationComposer :key="id" :session-id="id" :thinking-level="session?.thinkingLevel" :disabled="!session && !liveBranch" />
+          <ConversationStatus v-if="status" :status="status" :model="session?.model" :thinking-level="session?.thinkingLevel" />
+        </div>
       </div>
     </template>
   </UDashboardPanel>

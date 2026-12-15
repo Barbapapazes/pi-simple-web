@@ -9,6 +9,7 @@ const reasoningOptions = computed(() => [
   { label: props.thinkingLevel ? `Session default (${props.thinkingLevel})` : 'Default reasoning', value: 'default' },
   ...thinkingLevels.map(value => ({ label: value, value })),
 ])
+const autofocus = import.meta.client && window.matchMedia('(pointer: fine)').matches
 const draft = ref('')
 const queuing = ref(false)
 const windows = ref(false)
@@ -69,7 +70,7 @@ function onKeydown(event: KeyboardEvent) {
         <span class="font-semibold text-default">Follow-up:</span> {{ message }}
       </p>
     </div>
-    <UChatPrompt v-model="draft" :placeholder="responding ? 'Steer Pi or queue a follow-up…' : 'Ask Pi anything…'" :disabled="blocked" :rows="2" :maxrows="10" variant="naked" class="rounded-none border-y border-violet-400/60 px-3 py-2" :ui="{ base: 'font-mono text-sm', footer: 'pt-1' }" autofocus aria-label="Message Pi" @submit="submit()">
+    <UChatPrompt v-model="draft" :placeholder="responding ? 'Steer Pi or queue a follow-up…' : 'Ask Pi anything…'" :disabled="blocked" :rows="2" :maxrows="10" variant="naked" class="rounded-none border-y border-violet-400/60 px-3 py-2" :ui="{ base: 'font-mono text-sm', footer: 'pt-1' }" :autofocus="autofocus" aria-label="Message Pi" @submit="submit()">
       <template #footer>
         <UFieldGroup size="xs" class="ml-auto max-sm:[&>button]:min-h-8 max-sm:[&>button]:min-w-8">
           <UTooltip text="Applies to the next message. Pi adapts the level to the model’s capabilities.">
@@ -90,9 +91,9 @@ function onKeydown(event: KeyboardEvent) {
             </USelect>
           </UTooltip>
           <UTooltip v-if="responding" text="Queue follow-up">
-            <UButton type="button" icon="i-lucide-list-plus" :disabled="!draft.trim() || blocked" aria-label="Queue follow-up" color="neutral" variant="ghost" class="rounded-none text-muted disabled:opacity-100" @click="submit('followUp')" />
+            <UButton type="button" icon="i-lucide-list-plus" :disabled="!draft.trim() || blocked" aria-label="Queue follow-up" color="neutral" variant="ghost" class="rounded-none text-muted disabled:opacity-100 pointer-coarse:size-11 pointer-coarse:justify-center" @click="submit('followUp')" />
           </UTooltip>
-          <UButton type="submit" icon="i-lucide-arrow-up" :loading="queuing" :disabled="!draft.trim() || blocked" :aria-label="responding ? 'Steer response' : 'Send message'" color="neutral" variant="ghost" class="rounded-none text-muted disabled:opacity-100" />
+          <UButton type="submit" icon="i-lucide-arrow-up" :loading="queuing" :disabled="!draft.trim() || blocked" :aria-label="responding ? 'Steer response' : 'Send message'" color="neutral" variant="ghost" class="rounded-none text-muted disabled:opacity-100 pointer-coarse:size-11 pointer-coarse:justify-center" />
         </UFieldGroup>
       </template>
     </UChatPrompt>

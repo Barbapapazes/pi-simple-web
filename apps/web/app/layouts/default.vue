@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useDashboardViewport()
+
 const route = useRoute()
 const sidebarOpen = ref(false)
 watch(() => route.fullPath, () => {
@@ -7,7 +9,7 @@ watch(() => route.fullPath, () => {
 </script>
 
 <template>
-  <UDashboardGroup unit="rem" class="bg-muted/40">
+  <UDashboardGroup unit="rem" class="pi-viewport bg-muted/40">
     <UDashboardSidebar
       id="sessions-sidebar"
       v-model:open="sidebarOpen"
@@ -17,8 +19,8 @@ watch(() => route.fullPath, () => {
       collapsible
       resizable
       :menu="{ title: 'Pi sessions', description: 'Browse local conversations', inset: true }"
-      class="border-r-0"
-      :ui="{ header: 'h-16', body: 'min-h-0 gap-5 overflow-hidden' }"
+      class="min-h-0 border-r-0"
+      :ui="{ content: 'pi-viewport [--pi-inset:1rem]', header: 'h-16', body: 'min-h-0 gap-5 overflow-y-auto' }"
     >
       <!-- These slots render in both desktop and mobile containers.
            Give each container its own component instance and render cache. -->

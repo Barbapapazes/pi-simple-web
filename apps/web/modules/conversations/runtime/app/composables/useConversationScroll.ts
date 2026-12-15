@@ -68,6 +68,9 @@ export function useConversationScroll(entries: Ref<unknown[]>, resetKey?: Ref<st
     })
     if (content.value)
       observer.observe(content.value)
+    // Opening the keyboard shrinks the viewport without resizing the messages.
+    if (viewport.value)
+      observer.observe(viewport.value)
     if (followTail.value)
       scrollToLatestNow()
   })
