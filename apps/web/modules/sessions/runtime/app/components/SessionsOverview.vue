@@ -72,6 +72,9 @@ useHead({ title: 'Sessions · Autobots' })
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
+          <UButton to="/new" icon="i-lucide-plus" class="lg:hidden" aria-label="New conversation">
+            New
+          </UButton>
           <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" :loading="isLoading" aria-label="Refresh sessions" @click="refresh()">
             <span class="hidden sm:inline">Refresh</span>
           </UButton>
@@ -80,18 +83,18 @@ useHead({ title: 'Sessions · Autobots' })
     </template>
 
     <template #body>
-      <div class="grid gap-4 sm:grid-cols-3">
-        <div v-for="stat in stats" :key="stat.label" class="rounded-lg border border-default p-5">
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+        <div v-for="stat in stats" :key="stat.label" class="min-w-0 rounded-lg border border-default p-3 sm:p-5">
           <div>
             <p class="text-sm text-muted">
               {{ stat.label }}
             </p>
             <UTooltip v-if="stat.detail" :text="stat.detail">
-              <p tabindex="0" class="mt-2 w-fit text-3xl font-semibold tracking-tight text-highlighted">
+              <p tabindex="0" class="mt-2 w-fit max-w-full text-xl font-semibold tracking-tight wrap-anywhere text-highlighted sm:text-3xl">
                 {{ stat.value }}
               </p>
             </UTooltip>
-            <p v-else class="mt-2 text-3xl font-semibold tracking-tight text-highlighted">
+            <p v-else class="mt-2 text-xl font-semibold tracking-tight wrap-anywhere text-highlighted sm:text-3xl">
               {{ stat.value }}
             </p>
           </div>
@@ -123,7 +126,7 @@ useHead({ title: 'Sessions · Autobots' })
           <USkeleton v-for="i in 4" :key="i" class="h-12 w-full" />
         </div>
         <div v-else-if="filteredSessions.length" class="overflow-x-auto" @scroll.passive="preview.close(); tipOpen = false">
-          <table class="w-full min-w-[64rem] table-fixed text-left text-sm">
+          <table class="w-full min-w-[calc(100%+25rem)] table-fixed text-left text-sm sm:min-w-[64rem]">
             <thead class="border-b border-default bg-muted/40 text-xs text-muted">
               <tr>
                 <th scope="col" class="px-4 py-3 font-medium">

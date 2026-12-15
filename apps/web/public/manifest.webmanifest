@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Pi Simple Web",
+  "short_name": "Pi",
+  "description": "Chat with Pi and browse your sessions.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
+  "icons": [
+    { "src": "/pi-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pi-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/pi-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New conversation", "url": "/new" }
+  ]
+}
