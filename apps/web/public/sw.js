@@ -20,13 +20,13 @@ const offlinePage = `<!doctype html>
   <script>window.addEventListener('online', () => location.reload())</script>
 </html>`
 
-self.addEventListener('fetch', (event) => {
+globalThis.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET' || request.mode !== 'navigate')
     return
 
   const { origin, pathname } = new URL(request.url)
-  if (origin !== self.location.origin || !/^\/(?:new\/?|sessions\/[^/]+\/?)?$/.test(pathname))
+  if (origin !== globalThis.location.origin || !/^\/(?:new\/?|sessions\/[^/]+\/?)?$/.test(pathname))
     return
 
   event.respondWith(fetch(request).catch(() => new Response(offlinePage, {
