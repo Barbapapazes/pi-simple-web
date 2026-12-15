@@ -83,7 +83,7 @@ useHead({ title: 'Sessions · Autobots' })
     </template>
 
     <template #body>
-      <SessionUsageChart v-if="metrics?.daily?.length" :daily="metrics.daily" />
+      <LazySessionUsageChart v-if="metrics?.daily?.length" :daily="metrics.daily" />
       <USkeleton v-else-if="!metrics && !metricsError" class="h-72 shrink-0" />
 
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
