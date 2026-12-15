@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import type { MetricRange } from '@pi-simple-web/shared/sessions/types/sessions'
 import { formatShortDate } from '@pi-simple-web/shared/utils/date'
 import { formatCost, formatTokens } from '@pi-simple-web/shared/utils/status'
 import { truncateTitle } from '@pi-simple-web/shared/utils/title'
 
 const { search, total, filteredSessions, error, isPending, isLoading, refetch, hasNextPage, loadNextPage } = useSessions()
-const { data: metrics, error: metricsError, refetch: refetchMetrics } = useSessionMetrics()
+const range = ref<MetricRange>(30)
+const periods = [
+  { value: 7, label: '7D', icon: 'i-lucide-calendar-days' },
+  { value: 30, label: '30D', icon: 'i-lucide-calendar' },
+  { value: 90, label: '90D', icon: 'i-lucide-calendar-range' },
+  { value: 365, label: '1Y', icon: 'i-lucide-calendar-fold' },
+  { value: 0, label: 'All', icon: 'i-lucide-infinity' },
+] satisfies { value: MetricRange, label: string, icon: string }[]
+const { data: metrics, error: metricsError, isLoading: loadingMetrics, refetch: refetchMetrics } = useSessionMetrics(range)
 const preview = useSessionPreview()
 
 const tipAnchor = shallowRef<HTMLElement | null>(null)
@@ -41,21 +50,17 @@ function hideTip(event: Event) {
   tipOpen.value = false
 }
 
-const totalUsage = computed(() => metrics.value?.usage || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 })
-const missingUsage = computed(() => metrics.value?.missingUsage || 0)
-const hasSessions = computed(() => !!metrics.value?.sessions || !!search.value)
+const hasSessions = computed(() => !!total.value || !!search.value)
+function selectPeriod(value: unknown) {
+  const period = periods.find(item => item.value === value)
+  if (period)
+    range.value = period.value
+}
+
 function refresh() {
   void refetch()
   void refetchMetrics()
 }
-const stats = computed(() => [
-  { label: 'Total sessions', value: metrics.value?.sessions.toLocaleString() ?? '—', detail: '' },
-  { label: 'Avg. sessions / day', value: metrics.value?.sessionsPerDay?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? '—', detail: 'Average since your first session, including inactive days through today (UTC).' },
-  { label: 'Messages', value: metrics.value?.messages.toLocaleString() ?? '—', detail: '' },
-  { label: 'Input tokens', value: metrics.value ? formatTokens(totalUsage.value.input) : '—', detail: `Cache read: ${formatTokens(totalUsage.value.cacheRead)} · write: ${formatTokens(totalUsage.value.cacheWrite)}` },
-  { label: 'Output tokens', value: metrics.value ? formatTokens(totalUsage.value.output) : '—', detail: '' },
-  { label: 'Estimated cost', value: metrics.value ? formatCost(totalUsage.value.cost) : '—', detail: '' },
-])
 function workspaceName(cwd: string) {
   if (!cwd)
     return 'Unknown'
@@ -75,7 +80,7 @@ useHead({ title: 'Sessions · Autobots' })
           <UButton to="/new" icon="i-lucide-plus" class="lg:hidden" aria-label="New conversation">
             New
           </UButton>
-          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" :loading="isLoading" aria-label="Refresh sessions" @click="refresh()">
+          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" :loading="isLoading || loadingMetrics" aria-label="Refresh sessions" @click="refresh()">
             <span class="hidden sm:inline">Refresh</span>
           </UButton>
         </template>
@@ -83,34 +88,31 @@ useHead({ title: 'Sessions · Autobots' })
     </template>
 
     <template #body>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-        <div v-for="stat in stats" :key="stat.label" class="min-w-0 rounded-lg border border-default p-3 sm:p-5">
-          <div>
-            <p class="text-sm text-muted">
-              {{ stat.label }}
-            </p>
-            <UTooltip v-if="stat.detail" :text="stat.detail">
-              <p tabindex="0" class="mt-2 w-fit max-w-full text-xl font-semibold tracking-tight wrap-anywhere text-highlighted sm:text-3xl">
-                {{ stat.value }}
-              </p>
-            </UTooltip>
-            <p v-else class="mt-2 text-xl font-semibold tracking-tight wrap-anywhere text-highlighted sm:text-3xl">
-              {{ stat.value }}
-            </p>
-          </div>
-        </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold text-highlighted">
+          Usage <span class="text-xs font-normal text-muted">· UTC</span>
+        </h2>
+        <UToggleGroup
+          type="single"
+          :model-value="range"
+          :items="periods"
+          attached
+          size="xs"
+          variant="outline"
+          active-variant="solid"
+          aria-label="Analytics period"
+          @update:model-value="selectPeriod"
+        />
       </div>
-
+      <LazySessionAnalytics v-if="metrics" :metrics="metrics" :aria-busy="loadingMetrics" :class="{ 'opacity-50': loadingMetrics }" />
+      <USkeleton v-else-if="!metricsError" class="h-72 shrink-0" />
       <UAlert v-if="metricsError" color="error" title="Unable to load metrics" description="Refresh to try again." />
-      <p v-if="missingUsage" class="text-xs text-muted">
-        Usage unavailable for {{ missingUsage }} session(s); totals include only available usage.
-      </p>
 
       <section class="min-w-0 rounded-lg border border-default">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-default p-4">
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-semibold text-highlighted">
-              Session history
+              Session history · All time
             </h2>
             <UBadge color="neutral" variant="subtle" size="sm">
               {{ total }}

@@ -25,12 +25,42 @@ export interface SessionPage {
   total: number
 }
 
-export interface SessionMetrics {
+export const metricRanges = [7, 30, 90, 365, 0] as const
+export type MetricRange = typeof metricRanges[number]
+
+export interface MetricTotals {
   sessions: number
+  requests: number
+  activeDays: number
+  usage: SessionUsage
+}
+
+export interface UsageRank {
+  name: string
+  requests: number
+  cost: number
+}
+
+export interface SessionMetrics extends MetricTotals {
+  daily: (SessionUsage & { date: string, requests: number })[]
+  interval: number
+  days: number
+  previous: MetricTotals | null
+  activity: number[]
+  hours: number[]
+  streak: number
+  models: UsageRank[]
+  providers: UsageRank[]
+  projects: UsageRank[]
+  tools: { name: string, count: number }[]
+  expensive: { id: string, name: string, cost: number }[]
+  distribution: number[]
+  compactions: number
+  cacheSavings: number | null
+  projection: number | null
   workspaces: number
   sessionsPerDay: number
   messages: number
-  usage: SessionUsage
   missingUsage: number
 }
 
