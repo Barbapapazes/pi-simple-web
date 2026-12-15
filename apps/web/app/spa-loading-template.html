@@ -1,0 +1,32 @@
+<style>
+  .pi-splash {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #fafafa;
+  }
+
+  .dark .pi-splash {
+    background: #09090b;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html:not(.light) .pi-splash {
+      background: #09090b;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pi-splash img {
+      animation: pi-pulse 1.6s ease-in-out infinite;
+    }
+  }
+
+  @keyframes pi-pulse {
+    50% { opacity: 0.65; }
+  }
+</style>
+<div class="pi-splash" role="status">
+  <img src="/pi.svg" width="64" height="64" alt="Loading Pi Simple Web">
+</div>
