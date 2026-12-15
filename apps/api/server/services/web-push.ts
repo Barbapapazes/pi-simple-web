@@ -1,4 +1,5 @@
 import type { PushSubscription } from '@block65/webcrypto-web-push'
+import { Buffer } from 'node:buffer'
 import { createECDH, createHash, ECDH } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -46,8 +47,9 @@ export function openPushStore(directory: string, subject: string, send = fetch) 
   `)
   const key = createECDH('prime256v1')
   const row = db.prepare('SELECT secret FROM vapid WHERE id = 1').get()
-  if (row)
+  if (row) {
     key.setPrivateKey(Buffer.from(String(row.secret), 'base64url'))
+  }
   else {
     key.generateKeys()
     db.prepare('INSERT INTO vapid VALUES (1, ?)').run(key.getPrivateKey().toString('base64url'))
@@ -81,8 +83,9 @@ export function openPushStore(directory: string, subject: string, send = fetch) 
     subscribe(subscription: PushSubscription) {
       const device = createHash('sha256').update(subscription.endpoint).digest('hex')
       if (!db.prepare('SELECT 1 FROM devices WHERE id = ?').get(device)
-        && Number(db.prepare('SELECT count(*) AS n FROM devices').get()?.n) >= 32)
+        && Number(db.prepare('SELECT count(*) AS n FROM devices').get()?.n) >= 32) {
         return
+      }
       db.prepare('INSERT OR REPLACE INTO devices VALUES (?, ?)').run(device, JSON.stringify(subscription))
       return device
     },

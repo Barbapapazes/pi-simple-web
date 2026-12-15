@@ -36,8 +36,9 @@ export default defineEventHandler(async (event) => {
   else if (body.action === 'view') {
     const { tab, session } = body
     if (typeof tab !== 'string' || !/^[\w-]{1,64}$/.test(tab)
-      || (session !== null && (typeof session !== 'string' || !session || session.length > 200)))
+      || (session !== null && (typeof session !== 'string' || !session || session.length > 200))) {
       throw invalid
+    }
     store.view(device, tab, session)
   }
   else {
