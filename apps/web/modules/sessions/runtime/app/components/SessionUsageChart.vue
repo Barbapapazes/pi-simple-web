@@ -1,30 +1,62 @@
 <script setup lang="ts">
 import type { SessionMetrics } from '@pi-simple-web/shared/sessions/types/sessions'
-import { formatCost } from '@pi-simple-web/shared/utils/status'
-import { barY, defineChart, lineY } from '@tanstack/charts'
+import { formatCost, formatTokens } from '@pi-simple-web/shared/utils/status'
+import { areaY, barY, defineChart, dot, lineY } from '@tanstack/charts'
 import { scaleBand } from '@tanstack/charts/scales/band'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 
-const props = defineProps<{ daily: SessionMetrics['daily'] }>()
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
+const props = defineProps<{ metrics: SessionMetrics }>()
+const modes = ['Requests', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
+const mode = ref<typeof modes[number]>('Requests')
+const series = [
+  { key: 'input', label: 'Input', color: 'var(--ui-primary)' },
+  { key: 'output', label: 'Output', color: 'var(--ui-info)' },
+  { key: 'cacheRead', label: 'Cache read', color: 'var(--ui-warning)' },
+  { key: 'cacheWrite', label: 'Cache write', color: 'var(--ui-error)' },
+] as const
+const days = computed(() => {
+  const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: props.metrics.days > 365 ? 'numeric' : undefined, timeZone: 'UTC' })
+  let cumulative = 0
+  return props.metrics.daily.map((day) => {
+    cumulative += day.cost
+    const prompt = day.input + day.cacheRead + day.cacheWrite
+    return { ...day, label: formatter.format(new Date(day.date)), cumulative, hit: prompt ? day.cacheRead / prompt * 100 : null }
+  })
+})
 const definition = computed(() => {
-  const days = props.daily.map(day => ({ ...day, label: dateFormat.format(new Date(day.date)) }))
-  const peakCost = Math.max(...days.map(day => day.cost)) || 1
+  const rows = days.value
+  const primary = 'var(--ui-primary)'
+  const requests = mode.value === 'Requests'
+  const marks = requests
+    ? [
+        barY(rows, { x: 'label', y: 'requests', fill: primary, fillOpacity: 0.6 }),
+        lineY(rows, { x: 'label', y: 'cost', yScale: 'cost', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
+      ]
+    : mode.value === 'Tokens'
+      ? [barY(rows.flatMap(row => series.map(s => ({ ...row, key: s.key, value: row[s.key], color: s.color }))), {
+          x: 'label',
+          y: 'value',
+          z: 'key',
+          fill: row => row.color,
+        })]
+      : mode.value === 'Cache hit'
+        ? [
+            lineY(rows, { x: 'label', y: 'hit', stroke: primary, strokeWidth: 2 }),
+            dot(rows.filter(row => row.hit !== null), { x: 'label', y: 'hit', fill: primary, r: 3 }),
+          ]
+        : [areaY(rows, { x: 'label', y: 'cumulative', fill: primary, fillOpacity: 0.2 }), lineY(rows, { x: 'label', y: 'cumulative', stroke: primary })]
+  const format = mode.value === 'Cumulative cost' ? formatCost : mode.value === 'Cache hit' ? (v: number) => `${v}%` : formatTokens
   return defineChart({
-    marks: [
-      barY(days, { x: 'label', y: 'requests', fill: 'var(--ui-primary)', fillOpacity: 0.6 }),
-      lineY(days, { x: 'label', y: 'cost', yScale: 'cost', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
-    ],
+    marks,
     scales: {
       x: { scale: () => scaleBand<string>().padding(0.25) },
-      y: { scale: scaleLinear, grid: true, nice: true },
-      cost: {
-        channel: 'y',
-        side: 'right',
-        scale: scaleLinear().domain([0, peakCost]),
+      y: { scale: mode.value === 'Cache hit' ? scaleLinear().domain([0, 100]) : scaleLinear, grid: true, nice: true, axis: { ticks: { format } } },
+      ...(requests && { cost: {
+        channel: 'y' as const,
+        side: 'right' as const,
+        scale: scaleLinear().domain([0, Math.max(...rows.map(day => day.cost)) || 1]),
         axis: { ticks: { format: formatCost } },
-      },
+      } }),
     },
     focus: 'group-x',
     maxFocusDistance: Number.POSITIVE_INFINITY,
@@ -35,41 +67,45 @@ const definition = computed(() => {
 
 <template>
   <UCard class="shrink-0" :ui="{ body: 'p-4 sm:p-5' }">
-    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <div class="flex items-center gap-2">
-        <h2 class="font-semibold text-highlighted">
-          Daily usage
-        </h2>
-        <UBadge color="neutral" variant="subtle" size="sm">
-          Last {{ daily.length }} days · UTC
-        </UBadge>
-        <UTooltip text="Each assistant response counts as a model request. Estimated USD cost includes all recorded usage, including compaction." :ui="{ content: 'max-w-xs', text: 'whitespace-normal' }">
-          <UButton icon="i-lucide-info" aria-label="About daily usage" color="neutral" variant="link" size="xs" />
-        </UTooltip>
-      </div>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums sm:text-sm">
-        <span class="flex items-center gap-1.5">
-          <span class="size-2.5 rounded-xs bg-primary/60" />
-          Requests
-        </span>
-        <span class="flex items-center gap-1.5">
-          <span class="h-0.5 w-3 bg-warning" />
-          Est. cost
-        </span>
+    <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <h3 class="font-semibold text-highlighted">
+        {{ metrics.interval === 1 ? 'Daily usage' : `Usage · ${metrics.interval}-day intervals by start date` }}
+      </h3>
+      <div class="flex flex-wrap gap-1">
+        <UButton v-for="item in modes" :key="item" size="xs" color="neutral" :variant="mode === item ? 'subtle' : 'ghost'" :aria-pressed="mode === item" @click="mode = item">
+          {{ item }}
+        </UButton>
       </div>
     </div>
-
-    <UChart
-      class="mt-4"
-      :definition="definition"
-      :height="200"
-      aria-label="Daily model requests (left axis) and estimated cost in USD (right axis)"
-    >
+    <div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
+      <template v-if="mode === 'Tokens'">
+        <span v-for="s in series" :key="s.key" class="flex items-center gap-1"><span class="size-2 rounded-xs" :style="{ background: s.color }" />{{ s.label }}</span>
+      </template>
+      <template v-else-if="mode === 'Requests'">
+        <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />Requests</span>
+        <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-warning" />Est. cost</span>
+      </template>
+      <span v-else>{{ mode === 'Cache hit' ? 'Cache reads as a share of prompt tokens' : 'Running estimated cost over this period (USD)' }}</span>
+    </div>
+    <UChart :key="mode" class="mt-4" :definition="definition" :height="200" :aria-label="mode">
       <template #tooltip="{ primaryPoint: { datum } }">
         <div class="space-y-1 tabular-nums">
           <strong>{{ datum.label }}</strong>
-          <p>Requests: {{ datum.requests.toLocaleString() }}</p>
-          <p>Est. cost: {{ formatCost(datum.cost) }}</p>
+          <template v-if="mode === 'Tokens'">
+            <p v-for="s in series" :key="s.key">
+              {{ s.label }}: {{ datum[s.key].toLocaleString() }}
+            </p>
+          </template>
+          <p v-else-if="mode === 'Cache hit'">
+            {{ datum.hit == null ? 'No prompt tokens' : `${datum.hit.toFixed(1)}%` }}
+          </p>
+          <p v-else-if="mode === 'Cumulative cost'">
+            {{ formatCost(datum.cumulative) }}
+          </p>
+          <template v-else>
+            <p>Requests: {{ datum.requests.toLocaleString() }}</p>
+            <p>Est. cost: {{ formatCost(datum.cost) }}</p>
+          </template>
         </div>
       </template>
     </UChart>

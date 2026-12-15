@@ -1,5 +1,5 @@
 import type { SessionEntry, SessionInfo } from '@earendil-works/pi-coding-agent'
-import type { SessionDetail, SessionMetrics, SessionPage, SessionSummary, SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions'
+import type { MetricRange, SessionDetail, SessionMetrics, SessionPage, SessionSummary, SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { ConversationBlock, ConversationEntry } from '@pi-simple-web/shared/types/conversation'
 import type { Stats } from 'node:fs'
 import type { CachedSessionMeta } from './session-usage.ts'
@@ -9,6 +9,8 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { getAgentDir, parseSessionEntries, SessionManager } from '@earendil-works/pi-coding-agent'
+import { metricRanges } from '@pi-simple-web/shared/sessions/types/sessions'
+import { calculateSessionMetrics } from './session-metrics.ts'
 import { DAY_MS, readSessionMetadata, seedSessionMetadata } from './session-usage.ts'
 import { recordedStatus, statusEnvironment } from './status.ts'
 import { createTimedCache } from './timed-cache.ts'
@@ -18,7 +20,6 @@ const indexes = new Map<string, { expires: number, value: Promise<Map<string, Se
 const details = createVersionedCache<SessionDetail | null>()
 const history = createTimedCache<CachedSessionMeta[]>(5000)
 const metrics = createTimedCache<SessionMetrics>(DAY_MS)
-const CHART_DAYS = 30
 
 function expandSessionDir(sessionDir: string): string {
   if (sessionDir === '~')
@@ -156,7 +157,8 @@ export function invalidateSessionIndex(sessionDir?: string) {
   const key = sessionDirKey(sessionDir)
   indexes.delete(key)
   history.invalidate(key)
-  metrics.invalidate(`${Math.floor(Date.now() / DAY_MS)}:${key}`)
+  for (const range of metricRanges)
+    metrics.invalidate(`${Math.floor(Date.now() / DAY_MS)}:${range}:${key}`)
 }
 
 export async function sessionFile(id: string, sessionDir?: string, retry = true): Promise<{ info: SessionInfo, version: string, size: number, mtimeMs: number, stats: Stats } | null> {
@@ -205,53 +207,9 @@ export async function listSessionPage(options: { offset: number, limit: number, 
   }
 }
 
-export function readSessionMetrics(sessionDir?: string): Promise<SessionMetrics> {
+export function readSessionMetrics(sessionDir?: string, range: MetricRange = 0): Promise<SessionMetrics> {
   const today = Math.floor(Date.now() / DAY_MS)
-  return metrics.get(`${today}:${sessionDirKey(sessionDir)}`, () => calculateSessionMetrics(today, sessionDir))
-}
-
-async function calculateSessionMetrics(today: number, sessionDir?: string): Promise<SessionMetrics> {
-  const sessions = await getCachedHistory(sessionDir)
-  const workspaceSet = new Set<string>()
-  const start = today - CHART_DAYS + 1
-  let firstDay = today
-  const result: SessionMetrics = {
-    daily: Array.from({ length: CHART_DAYS }, (_, index) => ({
-      date: new Date((start + index) * DAY_MS).toISOString().slice(0, 10),
-      requests: 0,
-      cost: 0,
-    })),
-    sessions: sessions.length,
-    workspaces: 0,
-    sessionsPerDay: 0,
-    messages: 0,
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
-    missingUsage: 0,
-  }
-  for (const { info, usage, daily } of sessions) {
-    for (const [day, values] of daily) {
-      const bucket = result.daily[day - start]
-      if (bucket) {
-        bucket.requests += values.requests
-        bucket.cost += values.cost
-      }
-    }
-    if (info.cwd)
-      workspaceSet.add(info.cwd)
-    const created = info.created.getTime()
-    const timestamp = Number.isFinite(created) ? created : info.modified.getTime()
-    if (Number.isFinite(timestamp))
-      firstDay = Math.min(firstDay, Math.floor(timestamp / DAY_MS))
-    result.messages += info.messageCount
-    result.usage.input += usage.input
-    result.usage.output += usage.output
-    result.usage.cacheRead += usage.cacheRead
-    result.usage.cacheWrite += usage.cacheWrite
-    result.usage.cost += usage.cost
-  }
-  result.workspaces = workspaceSet.size
-  result.sessionsPerDay = sessions.length / (today - firstDay + 1)
-  return result
+  return metrics.get(`${today}:${range}:${sessionDirKey(sessionDir)}`, async () => calculateSessionMetrics(await getCachedHistory(sessionDir), today, range))
 }
 
 function safeIsoString(date: Date, fallback?: Date): string {

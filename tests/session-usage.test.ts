@@ -37,13 +37,13 @@ test('daily metrics split requests at UTC midnight and include non-message costs
       { type: 'message', timestamp: new Date(midnight).toISOString(), message: { role: 'assistant', usage: { cost: { total: 2 } } } },
       { type: 'compaction', timestamp: new Date(midnight).toISOString(), usage: { cost: { total: 3 } } },
     ]
-    await writeFile(join(root, 'daily.jsonl'), entries.map(entry => JSON.stringify(entry)).join('\\n'))
-    const { daily } = await readSessionMetrics(root)
+    await writeFile(join(root, 'daily.jsonl'), entries.map(entry => JSON.stringify(entry)).join('\n'))
+    const { daily } = await readSessionMetrics(root, 30)
     assert.equal(daily.length, 30)
     assert.equal(daily.at(-3)?.requests, 0)
     assert.equal(daily.at(-2)?.requests, 1)
     assert.equal(daily.at(-2)?.cost, 1)
-    assert.deepEqual(daily.at(-1), { date: new Date(midnight).toISOString().slice(0, 10), requests: 1, cost: 5 })
+    assert.deepEqual(daily.at(-1), { date: new Date(midnight).toISOString().slice(0, 10), requests: 1, cost: 5, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
   }
   finally {
     await rm(root, { recursive: true, force: true })

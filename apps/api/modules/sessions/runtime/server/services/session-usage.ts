@@ -5,8 +5,18 @@ import { readFile, stat } from 'node:fs/promises'
 
 export const DAY_MS = 86_400_000
 
+interface DayUsage extends SessionUsage {
+  requests: number
+  messages: number
+  compactions: number
+  savings: number | null
+  models: Map<string, { provider: string, cost: number, requests: number }>
+  tools: Map<string, number>
+  hours: Map<number, number>
+}
+
 export interface CachedSessionMeta {
-  daily: Map<number, { requests: number, cost: number }>
+  daily: Map<number, DayUsage>
   info: SessionInfo
   usage: SessionUsage
   version: string
@@ -50,18 +60,50 @@ function getMessageActivityTime(entry: Record<string, unknown>, message = entry)
   return undefined
 }
 
-function addUsage(totals: SessionUsage, usage: unknown): number {
-  if (!usage || typeof usage !== 'object')
-    return 0
-  const record = usage as Record<string, unknown>
-  totals.input += finiteOrZero(record.input)
-  totals.output += finiteOrZero(record.output)
-  totals.cacheRead += finiteOrZero(record.cacheRead)
-  totals.cacheWrite += finiteOrZero(record.cacheWrite)
-  const cost = record.cost
-  const amount = cost && typeof cost === 'object' ? finiteOrZero((cost as Record<string, unknown>).total) : 0
-  totals.cost += amount
-  return amount
+export function emptyUsage(): SessionUsage {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 }
+}
+
+export function addUsage(target: SessionUsage, source: SessionUsage) {
+  target.input += source.input
+  target.output += source.output
+  target.cacheRead += source.cacheRead
+  target.cacheWrite += source.cacheWrite
+  target.cost += source.cost
+}
+
+function recordUsage(day: DayUsage, source: Record<string, unknown>, request: boolean) {
+  const usage = source.usage as Record<string, unknown> | undefined
+  const prices = usage?.cost as Record<string, unknown> | undefined
+  const cost = finiteOrZero(prices?.total)
+  if (usage) {
+    const input = finiteOrZero(usage.input)
+    const cacheRead = finiteOrZero(usage.cacheRead)
+    const cacheWrite = finiteOrZero(usage.cacheWrite)
+    day.input += input
+    day.output += finiteOrZero(usage.output)
+    day.cacheRead += cacheRead
+    day.cacheWrite += cacheWrite
+    day.cost += cost
+    // Infer the uncached rate only from this request's itemized charges.
+    if (input > 0 && finiteOrZero(prices?.input) > 0 && (cacheRead || cacheWrite)
+      && (!cacheRead || Number.isFinite(prices?.cacheRead)) && (!cacheWrite || Number.isFinite(prices?.cacheWrite))) {
+      day.savings = (day.savings ?? 0) + (cacheRead + cacheWrite) * finiteOrZero(prices?.input) / input
+        - finiteOrZero(prices?.cacheRead) - finiteOrZero(prices?.cacheWrite)
+    }
+  }
+  if (!request && !cost)
+    return
+  const provider = typeof source.provider === 'string' ? source.provider : 'Unknown'
+  const name = `${provider} / ${typeof source.model === 'string' ? source.model : 'Unknown'}`
+  let model = day.models.get(name)
+  if (!model) {
+    model = { provider, requests: 0, cost: 0 }
+    day.models.set(name, model)
+  }
+  model.cost += cost
+  if (request)
+    model.requests++
 }
 
 export function parseSessionMetadata(content: string, filePath: string, stats: Stats): CachedSessionMeta | null {
@@ -70,21 +112,17 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
   let firstMessage = ''
   let name: string | undefined
   let lastActivityTime: number | undefined
-  const usage: SessionUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 }
-
+  const usage = emptyUsage()
+  let fallbackTime = stats.mtimeMs
   const daily: CachedSessionMeta['daily'] = new Map()
-  function record(timestamp: number | undefined, request: boolean, cost: number) {
-    if (timestamp === undefined || (!request && !cost))
-      return
+  function bucketFor(timestamp: number) {
     const day = Math.floor(timestamp / DAY_MS)
     let bucket = daily.get(day)
     if (!bucket) {
-      bucket = { requests: 0, cost: 0 }
+      bucket = { ...emptyUsage(), requests: 0, messages: 0, compactions: 0, savings: null, models: new Map(), tools: new Map(), hours: new Map() }
       daily.set(day, bucket)
     }
-    if (request)
-      bucket.requests++
-    bucket.cost += cost
+    return bucket
   }
 
   let start = 0
@@ -112,6 +150,7 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
             if (entry.type !== 'session' || typeof entry.id !== 'string' || !entry.id)
               return null
             header = entry
+            fallbackTime = getMessageActivityTime(entry) ?? fallbackTime
           }
           else {
             const type = entry.type
@@ -119,9 +158,10 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
               name = typeof entry.name === 'string' ? entry.name.trim() || undefined : undefined
             }
             else if (type === 'usage' || type === 'compaction' || type === 'branch_summary') {
-              const cost = addUsage(usage, entry.usage)
-              if (cost)
-                record(getMessageActivityTime(entry), false, cost)
+              const bucket = bucketFor(getMessageActivityTime(entry) ?? fallbackTime)
+              if (type === 'compaction')
+                bucket.compactions++
+              recordUsage(bucket, entry, false)
             }
             else if (type === 'message') {
               const message = entry.message
@@ -130,8 +170,22 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
                 messageCount++
                 const role = msg.role
                 const activityTime = getMessageActivityTime(entry, msg)
+                const time = activityTime ?? fallbackTime
+                const bucket = bucketFor(time)
+                bucket.messages++
                 if (role === 'assistant' || role === 'toolResult')
-                  record(activityTime, role === 'assistant', addUsage(usage, msg.usage))
+                  recordUsage(bucket, msg, role === 'assistant')
+                if (role === 'assistant') {
+                  bucket.requests++
+                  const hour = Math.floor(time / 3_600_000) % 24
+                  bucket.hours.set(hour, (bucket.hours.get(hour) ?? 0) + 1)
+                  if (Array.isArray(msg.content)) {
+                    for (const block of msg.content) {
+                      if (block?.type === 'toolCall' && typeof block.name === 'string')
+                        bucket.tools.set(block.name, (bucket.tools.get(block.name) ?? 0) + 1)
+                    }
+                  }
+                }
                 if ('content' in msg && (role === 'user' || role === 'assistant')) {
                   if (typeof activityTime === 'number')
                     lastActivityTime = lastActivityTime === undefined ? activityTime : Math.max(lastActivityTime, activityTime)
@@ -152,6 +206,9 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
 
   if (!header)
     return null
+
+  for (const bucket of daily.values())
+    addUsage(usage, bucket)
 
   const cwd = typeof header.cwd === 'string' ? header.cwd : ''
   const parentSessionPath = typeof header.parentSession === 'string' ? header.parentSession : undefined
