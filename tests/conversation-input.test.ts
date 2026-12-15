@@ -8,9 +8,11 @@ import { createConversationEmitter, createConversationRun, streamConversation, v
 import { sessionUsage } from '../apps/api/modules/sessions/runtime/server/services/status.ts'
 
 test('only new conversations accept a known metadata kind', () => {
-  const metadata = { kind: 'review' }
-  assert.deepEqual(validateConversationInput({ message: 'Hi', metadata }).metadata, metadata)
-  assert.throws(() => validateConversationInput({ message: 'Hi', metadata, id: 'existing' }))
+  for (const kind of ['review', 'dependencies', 'mention']) {
+    const metadata = { kind }
+    assert.deepEqual(validateConversationInput({ message: 'Hi', metadata }).metadata, metadata)
+    assert.throws(() => validateConversationInput({ message: 'Hi', metadata, id: 'existing' }))
+  }
   assert.throws(() => validateConversationInput({ message: 'Hi', metadata: { kind: 'unknown' } }))
 })
 

@@ -8,6 +8,8 @@ const kinds = {
   comment: { icon: 'i-lucide-message-square-reply', label: 'Review comment' },
   issue: { icon: 'i-lucide-circle-dot', label: 'Issue' },
   conflict: { icon: 'i-lucide-git-merge', label: 'Merge conflict' },
+  dependencies: { icon: 'i-lucide-package', label: 'Dependency updates' },
+  mention: { icon: 'i-lucide-at-sign', label: 'Mention' },
 } satisfies Record<SessionKind, { icon: string, label: string }>
 const item = computed(() => kinds[props.kind ?? 'chat'])
 </script>
