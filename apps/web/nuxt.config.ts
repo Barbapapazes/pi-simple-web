@@ -16,7 +16,7 @@ export default defineNuxtConfig({
   modules: ['@comark/nuxt', '@nuxt/ui', '@pinia/nuxt', '@pinia/colada-nuxt'],
   css: ['~/assets/css/main.css'],
   hooks: {
-    async 'nitro:build:public-assets'(nitro) {
+    'nitro:build:public-assets': async (nitro) => {
       const publicDir = nitro.options.output.publicDir
       const path = join(publicDir, 'manifest.webmanifest')
       const manifest = JSON.parse(await readFile(path, 'utf8'))
