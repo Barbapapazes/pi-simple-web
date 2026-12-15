@@ -3,7 +3,7 @@
   "name": "Pi Simple Web",
   "short_name": "Pi",
   "description": "Chat with Pi and browse your sessions.",
-  "start_url": "/",
+  "start_url": "/new",
   "scope": "/",
   "display": "standalone",
   "background_color": "#fafafa",
