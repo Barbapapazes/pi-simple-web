@@ -26,6 +26,7 @@ export interface SessionPage {
 }
 
 export interface SessionMetrics {
+  daily: { date: string, requests: number, cost: number }[]
   sessions: number
   workspaces: number
   sessionsPerDay: number

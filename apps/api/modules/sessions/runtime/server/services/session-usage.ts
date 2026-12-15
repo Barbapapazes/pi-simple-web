@@ -3,7 +3,10 @@ import type { SessionUsage } from '@pi-simple-web/shared/sessions/types/sessions
 import type { Stats } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 
+export const DAY_MS = 86_400_000
+
 export interface CachedSessionMeta {
+  daily: Map<number, { requests: number, cost: number }>
   info: SessionInfo
   usage: SessionUsage
   version: string
@@ -36,7 +39,7 @@ function extractTextContent(message: Record<string, unknown>): string {
   return text
 }
 
-function getMessageActivityTime(entry: Record<string, unknown>, message: Record<string, unknown>): number | undefined {
+function getMessageActivityTime(entry: Record<string, unknown>, message = entry): number | undefined {
   if (typeof message.timestamp === 'number' && Number.isFinite(message.timestamp))
     return message.timestamp
   if (typeof entry.timestamp === 'string') {
@@ -47,17 +50,18 @@ function getMessageActivityTime(entry: Record<string, unknown>, message: Record<
   return undefined
 }
 
-function addUsage(totals: SessionUsage, usage: unknown) {
+function addUsage(totals: SessionUsage, usage: unknown): number {
   if (!usage || typeof usage !== 'object')
-    return
+    return 0
   const record = usage as Record<string, unknown>
   totals.input += finiteOrZero(record.input)
   totals.output += finiteOrZero(record.output)
   totals.cacheRead += finiteOrZero(record.cacheRead)
   totals.cacheWrite += finiteOrZero(record.cacheWrite)
   const cost = record.cost
-  if (cost && typeof cost === 'object')
-    totals.cost += finiteOrZero((cost as Record<string, unknown>).total)
+  const amount = cost && typeof cost === 'object' ? finiteOrZero((cost as Record<string, unknown>).total) : 0
+  totals.cost += amount
+  return amount
 }
 
 export function parseSessionMetadata(content: string, filePath: string, stats: Stats): CachedSessionMeta | null {
@@ -67,6 +71,21 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
   let name: string | undefined
   let lastActivityTime: number | undefined
   const usage: SessionUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 }
+
+  const daily: CachedSessionMeta['daily'] = new Map()
+  function record(timestamp: number | undefined, request: boolean, cost: number) {
+    if (timestamp === undefined || (!request && !cost))
+      return
+    const day = Math.floor(timestamp / DAY_MS)
+    let bucket = daily.get(day)
+    if (!bucket) {
+      bucket = { requests: 0, cost: 0 }
+      daily.set(day, bucket)
+    }
+    if (request)
+      bucket.requests++
+    bucket.cost += cost
+  }
 
   let start = 0
   const length = content.length
@@ -100,7 +119,9 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
               name = typeof entry.name === 'string' ? entry.name.trim() || undefined : undefined
             }
             else if (type === 'usage' || type === 'compaction' || type === 'branch_summary') {
-              addUsage(usage, entry.usage)
+              const cost = addUsage(usage, entry.usage)
+              if (cost)
+                record(getMessageActivityTime(entry), false, cost)
             }
             else if (type === 'message') {
               const message = entry.message
@@ -108,10 +129,10 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
                 const msg = message as Record<string, unknown>
                 messageCount++
                 const role = msg.role
+                const activityTime = getMessageActivityTime(entry, msg)
                 if (role === 'assistant' || role === 'toolResult')
-                  addUsage(usage, msg.usage)
-                if (typeof role === 'string' && 'content' in msg && (role === 'user' || role === 'assistant')) {
-                  const activityTime = getMessageActivityTime(entry, msg)
+                  record(activityTime, role === 'assistant', addUsage(usage, msg.usage))
+                if ('content' in msg && (role === 'user' || role === 'assistant')) {
                   if (typeof activityTime === 'number')
                     lastActivityTime = lastActivityTime === undefined ? activityTime : Math.max(lastActivityTime, activityTime)
                   if (!firstMessage && role === 'user') {
@@ -157,6 +178,7 @@ export function parseSessionMetadata(content: string, filePath: string, stats: S
       allMessagesText: '',
     },
     usage,
+    daily,
   }
 }
 

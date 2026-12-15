@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readSessionUsage } from '../apps/api/modules/sessions/runtime/server/services/session-usage.ts'
-import { listSessions, listSessionSummaries, readSession } from '../apps/api/modules/sessions/runtime/server/services/sessions.ts'
+import { listSessions, listSessionSummaries, readSession, readSessionMetrics } from '../apps/api/modules/sessions/runtime/server/services/sessions.ts'
 
 const timestamp = '2026-01-01T00:00:00.000Z'
 function message(id: string, input = 10) {
@@ -25,6 +25,30 @@ function header(version = 3) {
     { type: 'message', id: 'user', parentId: null, timestamp, message: { role: 'user', content: 'Hi', timestamp: 1 } },
   ].map(entry => JSON.stringify(entry)).join('\n')}\n`
 }
+
+test('daily metrics split requests at UTC midnight and include non-message costs without extra requests', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pi-web-daily-'))
+  try {
+    const midnight = Math.floor(Date.now() / 86_400_000) * 86_400_000
+    const entries = [
+      { type: 'session', id: 'daily', timestamp },
+      { type: 'message', message: { role: 'user', timestamp: midnight - 2 } },
+      { type: 'message', message: { role: 'assistant', timestamp: midnight - 1, usage: { cost: { total: 1 } } } },
+      { type: 'message', timestamp: new Date(midnight).toISOString(), message: { role: 'assistant', usage: { cost: { total: 2 } } } },
+      { type: 'compaction', timestamp: new Date(midnight).toISOString(), usage: { cost: { total: 3 } } },
+    ]
+    await writeFile(join(root, 'daily.jsonl'), entries.map(entry => JSON.stringify(entry)).join('\\n'))
+    const { daily } = await readSessionMetrics(root)
+    assert.equal(daily.length, 30)
+    assert.equal(daily.at(-3)?.requests, 0)
+    assert.equal(daily.at(-2)?.requests, 1)
+    assert.equal(daily.at(-2)?.cost, 1)
+    assert.deepEqual(daily.at(-1), { date: new Date(midnight).toISOString().slice(0, 10), requests: 1, cost: 5 })
+  }
+  finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('overview usage matches detail across branches and caches only unchanged files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pi-web-usage-'))
