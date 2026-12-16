@@ -8,7 +8,7 @@ import { scaleLinear } from '@tanstack/charts/scales/linear'
 const props = defineProps<{ metrics: SessionMetrics }>()
 const modes = ['Requests', 'Sessions vs messages', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
 const mode = ref<typeof modes[number]>('Requests')
-const ratioFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
+const averageFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const series = [
   { key: 'input', label: 'Input', color: 'var(--ui-primary)' },
   { key: 'output', label: 'Output', color: 'var(--ui-info)' },
@@ -21,7 +21,13 @@ const days = computed(() => {
   return props.metrics.daily.map((day) => {
     cumulative += day.cost
     const prompt = day.input + day.cacheRead + day.cacheWrite
-    return { ...day, label: formatter.format(new Date(day.date)), cumulative, hit: prompt ? day.cacheRead / prompt * 100 : null }
+    return {
+      ...day,
+      label: formatter.format(new Date(day.date)),
+      cumulative,
+      hit: prompt ? day.cacheRead / prompt * 100 : null,
+      messagesPerSession: day.sessions ? day.messages / day.sessions : null,
+    }
   })
 })
 const definition = computed(() => {
@@ -33,6 +39,12 @@ const definition = computed(() => {
     ? [
         barY(rows, { x: 'label', y: sessions ? 'sessions' : 'requests', fill: primary, fillOpacity: 0.6 }),
         lineY(rows, { x: 'label', y: sessions ? 'messages' : 'cost', yScale: 'secondary', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
+        ...(sessions
+          ? [
+              lineY(rows, { x: 'label', y: 'messagesPerSession', stroke: 'var(--ui-info)', strokeWidth: 2 }),
+              dot(rows.filter(row => row.messagesPerSession !== null), { x: 'label', y: 'messagesPerSession', fill: 'var(--ui-info)', r: 2.5 }),
+            ]
+          : []),
       ]
     : mode.value === 'Tokens'
       ? [barY(rows.flatMap(row => series.map(s => ({ ...row, key: s.key, value: row[s.key], color: s.color }))), {
@@ -89,6 +101,7 @@ const definition = computed(() => {
       </template>
       <template v-else-if="mode === 'Sessions vs messages'">
         <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />Sessions (left)</span>
+        <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-info" />Avg. messages/session (left)</span>
         <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-warning" />Messages (right)</span>
       </template>
       <span v-else>{{ mode === 'Cache hit' ? 'Cache reads as a share of prompt tokens' : 'Running estimated cost over this period (USD)' }}</span>
@@ -111,7 +124,7 @@ const definition = computed(() => {
           <template v-else-if="mode === 'Sessions vs messages'">
             <p>Sessions: {{ datum.sessions.toLocaleString() }}</p>
             <p>Messages: {{ datum.messages.toLocaleString() }}</p>
-            <p>Sessions / messages: {{ datum.messages ? ratioFormat.format(datum.sessions / datum.messages) : '—' }}</p>
+            <p>Avg. messages/session: {{ datum.messagesPerSession == null ? '—' : averageFormat.format(datum.messagesPerSession) }}</p>
           </template>
           <template v-else>
             <p>Requests: {{ datum.requests.toLocaleString() }}</p>
