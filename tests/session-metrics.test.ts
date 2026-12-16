@@ -57,6 +57,7 @@ test('daily sessions count each session once per UTC day it touches', () => {
     session('new', [1, 0]),
   ], today, 7)
   assert.deepEqual(m.daily.map(day => day.sessions), [1, 0, 0, 0, 0, 1, 2])
+  assert.deepEqual(m.daily.map(day => day.messages), [1, 0, 0, 0, 0, 1, 3])
 })
 
 test('multi-year series stay bounded without losing totals or mixing the heatmap and period', () => {

@@ -6,7 +6,7 @@ import { scaleBand } from '@tanstack/charts/scales/band'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 
 const props = defineProps<{ metrics: SessionMetrics }>()
-const modes = ['Requests', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
+const modes = ['Requests', 'Sessions vs messages', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
 const mode = ref<typeof modes[number]>('Requests')
 const series = [
   { key: 'input', label: 'Input', color: 'var(--ui-primary)' },
@@ -27,12 +27,11 @@ const definition = computed(() => {
   const rows = days.value
   const primary = 'var(--ui-primary)'
   const requests = mode.value === 'Requests'
-  const marks = requests
+  const sessions = mode.value === 'Sessions vs messages'
+  const marks = requests || sessions
     ? [
-        barY(rows, { x: 'label', y: 'requests', fill: primary, fillOpacity: 0.6 }),
-        lineY(rows, { x: 'label', y: 'sessions', stroke: 'var(--ui-info)', strokeWidth: 2 }),
-        dot(rows, { x: 'label', y: 'sessions', fill: 'var(--ui-info)', r: 2.5 }),
-        lineY(rows, { x: 'label', y: 'cost', yScale: 'cost', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
+        barY(rows, { x: 'label', y: sessions ? 'sessions' : 'requests', fill: primary, fillOpacity: 0.6 }),
+        lineY(rows, { x: 'label', y: sessions ? 'messages' : 'cost', yScale: 'secondary', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
       ]
     : mode.value === 'Tokens'
       ? [barY(rows.flatMap(row => series.map(s => ({ ...row, key: s.key, value: row[s.key], color: s.color }))), {
@@ -53,11 +52,11 @@ const definition = computed(() => {
     scales: {
       x: { scale: () => scaleBand<string>().padding(0.25) },
       y: { scale: mode.value === 'Cache hit' ? scaleLinear().domain([0, 100]) : scaleLinear, grid: true, nice: true, axis: { ticks: { format } } },
-      ...(requests && { cost: {
+      ...((requests || sessions) && { secondary: {
         channel: 'y' as const,
         side: 'right' as const,
-        scale: scaleLinear().domain([0, Math.max(...rows.map(day => day.cost)) || 1]),
-        axis: { ticks: { format: formatCost } },
+        scale: scaleLinear().domain([0, Math.max(...rows.map(day => sessions ? day.messages : day.cost)) || 1]),
+        axis: { ticks: { format: sessions ? formatTokens : formatCost } },
       } }),
     },
     focus: 'group-x',
@@ -85,8 +84,11 @@ const definition = computed(() => {
       </template>
       <template v-else-if="mode === 'Requests'">
         <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />Requests</span>
-        <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-info" />Sessions</span>
         <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-warning" />Est. cost</span>
+      </template>
+      <template v-else-if="mode === 'Sessions vs messages'">
+        <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />Sessions (left)</span>
+        <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-warning" />Messages (right)</span>
       </template>
       <span v-else>{{ mode === 'Cache hit' ? 'Cache reads as a share of prompt tokens' : 'Running estimated cost over this period (USD)' }}</span>
     </div>
@@ -105,8 +107,11 @@ const definition = computed(() => {
           <p v-else-if="mode === 'Cumulative cost'">
             {{ formatCost(datum.cumulative) }}
           </p>
-          <template v-else>
+          <template v-else-if="mode === 'Sessions vs messages'">
             <p>Sessions: {{ datum.sessions.toLocaleString() }}</p>
+            <p>Messages: {{ datum.messages.toLocaleString() }}</p>
+          </template>
+          <template v-else>
             <p>Requests: {{ datum.requests.toLocaleString() }}</p>
             <p>Est. cost: {{ formatCost(datum.cost) }}</p>
           </template>

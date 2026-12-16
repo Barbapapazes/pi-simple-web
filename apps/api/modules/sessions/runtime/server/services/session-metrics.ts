@@ -44,6 +44,7 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
   const daily = Array.from({ length: Math.ceil(days / interval) }, (_, index) => ({
     date: new Date((start + index * interval) * DAY_MS).toISOString().slice(0, 10),
     sessions: 0,
+    messages: 0,
     requests: 0,
     ...emptyUsage(),
   }))
@@ -92,6 +93,7 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
       const index = Math.floor((day - start) / interval)
       intervals.add(index)
       const point = daily[index]!
+      point.messages += bucket.messages
       point.requests += bucket.requests
       addUsage(point, bucket)
       addUsage(current.usage, bucket)
