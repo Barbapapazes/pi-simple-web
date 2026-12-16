@@ -6,7 +6,7 @@ import { scaleBand } from '@tanstack/charts/scales/band'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 
 const props = defineProps<{ metrics: SessionMetrics }>()
-const modes = ['Requests', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
+const modes = ['Requests', 'Sessions', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
 const mode = ref<typeof modes[number]>('Requests')
 const series = [
   { key: 'input', label: 'Input', color: 'var(--ui-primary)' },
@@ -26,10 +26,11 @@ const days = computed(() => {
 const definition = computed(() => {
   const rows = days.value
   const primary = 'var(--ui-primary)'
-  const requests = mode.value === 'Requests'
-  const marks = requests
+  const sessions = mode.value === 'Sessions'
+  const counts = sessions || mode.value === 'Requests'
+  const marks = counts
     ? [
-        barY(rows, { x: 'label', y: 'requests', fill: primary, fillOpacity: 0.6 }),
+        barY(rows, { x: 'label', y: sessions ? 'sessions' : 'requests', fill: primary, fillOpacity: 0.6 }),
         lineY(rows, { x: 'label', y: 'cost', yScale: 'cost', stroke: 'var(--ui-warning)', strokeWidth: 2 }),
       ]
     : mode.value === 'Tokens'
@@ -51,7 +52,7 @@ const definition = computed(() => {
     scales: {
       x: { scale: () => scaleBand<string>().padding(0.25) },
       y: { scale: mode.value === 'Cache hit' ? scaleLinear().domain([0, 100]) : scaleLinear, grid: true, nice: true, axis: { ticks: { format } } },
-      ...(requests && { cost: {
+      ...(counts && { cost: {
         channel: 'y' as const,
         side: 'right' as const,
         scale: scaleLinear().domain([0, Math.max(...rows.map(day => day.cost)) || 1]),
@@ -81,8 +82,8 @@ const definition = computed(() => {
       <template v-if="mode === 'Tokens'">
         <span v-for="s in series" :key="s.key" class="flex items-center gap-1"><span class="size-2 rounded-xs" :style="{ background: s.color }" />{{ s.label }}</span>
       </template>
-      <template v-else-if="mode === 'Requests'">
-        <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />Requests</span>
+      <template v-else-if="mode === 'Requests' || mode === 'Sessions'">
+        <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-primary/60" />{{ mode }}</span>
         <span class="flex items-center gap-1"><span class="h-0.5 w-3 bg-warning" />Est. cost</span>
       </template>
       <span v-else>{{ mode === 'Cache hit' ? 'Cache reads as a share of prompt tokens' : 'Running estimated cost over this period (USD)' }}</span>
@@ -103,6 +104,7 @@ const definition = computed(() => {
             {{ formatCost(datum.cumulative) }}
           </p>
           <template v-else>
+            <p>Sessions: {{ datum.sessions.toLocaleString() }}</p>
             <p>Requests: {{ datum.requests.toLocaleString() }}</p>
             <p>Est. cost: {{ formatCost(datum.cost) }}</p>
           </template>

@@ -51,6 +51,14 @@ test('range metrics split long sessions, include today and compare the prior non
   assert.equal(calculateSessionMetrics([meta], today, 0).usage.cost, meta.usage.cost)
 })
 
+test('daily sessions count each session once per UTC day it touches', () => {
+  const m = calculateSessionMetrics([
+    session('continued', [8, 6, 0, 0]),
+    session('new', [1, 0]),
+  ], today, 7)
+  assert.deepEqual(m.daily.map(day => day.sessions), [1, 0, 0, 0, 0, 1, 2])
+})
+
 test('multi-year series stay bounded without losing totals or mixing the heatmap and period', () => {
   const sessions = Array.from({ length: 8 }, (_, i) => session(String(i), [2000, 1, 0]))
   const m = calculateSessionMetrics(sessions, today, 0)
@@ -60,6 +68,7 @@ test('multi-year series stay bounded without losing totals or mixing the heatmap
   assert.equal(m.activeDays, 3)
   assert.equal(m.streak, 2)
   assert.ok(m.daily.length <= 90)
+  assert.equal(m.daily.at(-1)?.sessions, 8)
   assert.equal(m.daily.reduce((sum, day) => sum + day.cost, 0), 104)
   assert.equal(m.expensive.length, 5)
   assert.equal(m.projects.length, 1)
