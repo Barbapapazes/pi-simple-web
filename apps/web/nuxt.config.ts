@@ -28,15 +28,15 @@ export default defineNuxtConfig({
     },
   },
   pwa: {
-    strategies: 'injectManifest',
+    strategies: 'buildSW',
     // usePushNotifications owns registration and subscription updates.
     client: { registerPlugin: false },
     injectRegister: false,
     // Fingerprint the generated manifest alongside the other static files.
     includeManifest: false,
     maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-    injectManifest: {
-      swSrc: fileURLToPath(new URL('./public/sw.js', import.meta.url)),
+    buildSW: {
+      swSrc: fileURLToPath(new URL('./sw.js', import.meta.url)),
       globPatterns: [assetGlob],
       globIgnores: ['sw.js', 'api/**', '**/_payload.*', '_nuxt/builds/latest.json'],
       manifestTransforms: [entries => assetManifest(publicDir, entries)],
