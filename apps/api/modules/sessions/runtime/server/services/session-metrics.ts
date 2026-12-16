@@ -43,6 +43,8 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
   const interval = days <= 90 ? 1 : Math.max(7, Math.ceil(days / 90))
   const daily = Array.from({ length: Math.ceil(days / interval) }, (_, index) => ({
     date: new Date((start + index * interval) * DAY_MS).toISOString().slice(0, 10),
+    sessions: 0,
+    messages: 0,
     requests: 0,
     ...emptyUsage(),
   }))
@@ -67,7 +69,9 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
   for (const { info, daily: buckets } of sessions) {
     // Count each session once per period it touches, even across midnight.
     const created = Math.floor(info.created.getTime() / DAY_MS)
-    let included = created >= start && created <= today
+    const intervals = new Set<number>()
+    if (created >= start && created <= today)
+      intervals.add(Math.floor((created - start) / interval))
     let prior = created >= start - range && created < start
     let cost = 0
     let requests = 0
@@ -86,8 +90,10 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
         }
         continue
       }
-      included = true
-      const point = daily[Math.floor((day - start) / interval)]!
+      const index = Math.floor((day - start) / interval)
+      intervals.add(index)
+      const point = daily[index]!
+      point.messages += bucket.messages
       point.requests += bucket.requests
       addUsage(point, bucket)
       addUsage(current.usage, bucket)
@@ -110,8 +116,10 @@ export function calculateSessionMetrics(sessions: CachedSessionMeta[], today: nu
     }
     if (previous && prior)
       previous.sessions++
-    if (!included)
+    if (!intervals.size)
       continue
+    for (const index of intervals)
+      daily[index]!.sessions++
     current.sessions++
     current.requests += requests
     rank(projects, info.cwd, { requests, cost })

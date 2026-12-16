@@ -46,7 +46,7 @@ export interface UsageRank {
 }
 
 export interface SessionMetrics extends MetricTotals {
-  daily: (SessionUsage & { date: string, requests: number })[]
+  daily: (SessionUsage & { date: string, sessions: number, messages: number, requests: number })[]
   interval: number
   days: number
   previous: MetricTotals | null
