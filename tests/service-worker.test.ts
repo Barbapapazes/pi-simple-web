@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { prepareServiceWorker } from '../apps/web/scripts/prepare-service-worker.ts'
+import { assetManifest } from '../apps/web/scripts/asset-manifest.ts'
 
 const origin = 'https://pi.example'
 const source = new URL('../apps/web/public/sw.js', import.meta.url)
@@ -12,14 +12,19 @@ const source = new URL('../apps/web/public/sw.js', import.meta.url)
 test('the build fingerprints static assets, not the SPA, worker, payloads or update pointer', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'pi-assets-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  await mkdir(join(dir, '_nuxt/builds'), { recursive: true })
-  for (const path of ['_nuxt/app.js', '_nuxt/app.css', '_nuxt/builds/latest.json', '_nuxt/app.js.map', 'pi.svg', 'index.html', '_payload.js', 'sw.js'])
-    await writeFile(join(dir, path), path === 'sw.js' ? '' : path)
-  await prepareServiceWorker(dir)
-  const manifest = runInNewContext(await readFile(join(dir, 'sw.js'), 'utf8'))
-  assert.deepEqual(Object.keys(manifest).sort(), ['/_nuxt/app.css', '/_nuxt/app.js', '/pi.svg'])
-  assert.match(manifest['/pi.svg'], /^sha256-/)
-  assert.notEqual(manifest['/_nuxt/app.css'], manifest['/_nuxt/app.js'])
+  await mkdir(join(dir, '_nuxt/builds/meta'), { recursive: true })
+  const paths = [
+    '_nuxt/app.js', '_nuxt/app.css', '_nuxt/builds/latest.json', '_nuxt/builds/meta/id.json',
+    '_nuxt/app.js.map', 'pi icon.svg', 'index.html', '_payload.js', 'sw.js', 'api/session.js',
+  ]
+  const entries = paths.map(url => ({ url, revision: null, size: url.length }))
+  const expected = ['_nuxt/app.js', '_nuxt/app.css', '_nuxt/builds/meta/id.json', 'pi icon.svg']
+  for (const path of expected)
+    await writeFile(join(dir, path), path)
+  const { manifest } = await assetManifest(dir, entries)
+  assert.deepEqual(manifest.map(entry => entry.url), expected.map(path => `/${encodeURI(path)}`))
+  assert.match(manifest[0]!.integrity, /^sha256-/)
+  assert.notEqual(manifest[0]!.integrity, manifest[1]!.integrity)
 })
 
 test('push notifications show the conversation title or the localized fallback', async () => {
@@ -60,7 +65,12 @@ test('warm assets need no network, failed downloads retry and private requests b
     URL,
     Response,
     location: { origin },
-    __piAssets: { '/app.js': 'js', '/app.css': 'css' },
+    self: {
+      __WB_MANIFEST: [
+        { url: '/app.js', integrity: 'js' },
+        { url: '/app.css', integrity: 'css' },
+      ],
+    },
     caches: { open: async () => cache },
     clients: { claim() {} },
     registration: {},
@@ -68,8 +78,9 @@ test('warm assets need no network, failed downloads retry and private requests b
     addEventListener(name: string, handler: (event: unknown) => void) {
       handlers[name] = handler
     },
-    async fetch(path: string) {
+    async fetch(path: string, options: RequestInit) {
       downloads.push(path)
+      assert.equal(options.integrity, path.split('.').pop())
       if (path === '/app.css' && downloads.length <= 2)
         throw new Error('Temporary outage')
       return new Response(path)

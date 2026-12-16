@@ -22,7 +22,7 @@ const offlinePage = `<!doctype html>
 
 // Only URLs emitted by this build are eligible. Per-file revisions let the next
 // worker reuse unchanged chunks and keep changed icons separate during install.
-const assets = new Map(Object.entries(globalThis.__piAssets || {}))
+const assets = new Map((self.__WB_MANIFEST || []).map(({ url, integrity }) => [url, integrity]))
 let cachePromise
 
 async function openAssets() {
