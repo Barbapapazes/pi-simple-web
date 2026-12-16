@@ -8,6 +8,7 @@ import { scaleLinear } from '@tanstack/charts/scales/linear'
 const props = defineProps<{ metrics: SessionMetrics }>()
 const modes = ['Requests', 'Sessions vs messages', 'Tokens', 'Cache hit', 'Cumulative cost'] as const
 const mode = ref<typeof modes[number]>('Requests')
+const ratioFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 })
 const series = [
   { key: 'input', label: 'Input', color: 'var(--ui-primary)' },
   { key: 'output', label: 'Output', color: 'var(--ui-info)' },
@@ -110,6 +111,7 @@ const definition = computed(() => {
           <template v-else-if="mode === 'Sessions vs messages'">
             <p>Sessions: {{ datum.sessions.toLocaleString() }}</p>
             <p>Messages: {{ datum.messages.toLocaleString() }}</p>
+            <p>Sessions / messages: {{ datum.messages ? ratioFormat.format(datum.sessions / datum.messages) : '—' }}</p>
           </template>
           <template v-else>
             <p>Requests: {{ datum.requests.toLocaleString() }}</p>
