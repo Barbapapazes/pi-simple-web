@@ -14,6 +14,25 @@ const draft = ref('')
 const queuing = ref(false)
 const windows = ref(false)
 onMounted(() => {
+  const draftKey = `pi-simple-web:draft:${props.sessionId ? `session:${props.sessionId}` : 'new'}`
+  try {
+    draft.value = localStorage.getItem(draftKey) ?? ''
+  }
+  catch {
+    // Keep the composer usable when browser storage is blocked.
+  }
+  watch(draft, (value) => {
+    try {
+      if (value)
+        localStorage.setItem(draftKey, value)
+      else
+        localStorage.removeItem(draftKey)
+    }
+    catch {
+      // Storage may be unavailable or full. Keep editing in memory.
+    }
+  }, { flush: 'sync' })
+
   const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
   windows.value = /Win/i.test(nav.userAgentData?.platform || navigator.platform || navigator.userAgent)
 })
