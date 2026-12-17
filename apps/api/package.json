@@ -12,8 +12,10 @@
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
     "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@nuxt/nitropack-server": "5.0.0-alpha.0",
     "@pi-simple-web/shared": "workspace:*",
-    "nuxt": "^4.7.1",
+    "nitropack": "^2.14.0",
+    "nuxt": "5.0.0-alpha.0",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1"
   },

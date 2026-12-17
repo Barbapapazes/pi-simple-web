@@ -1,4 +1,4 @@
-import { createMarkdownParser } from '@comark/nuxt/parse'
+import { createMarkdownParser } from '@comark/vue/parse'
 import { conversationMarkdownOptions } from '@pi-simple-web/shared/conversations/utils/markdown'
 
 type ConversationMarkdownParser = ReturnType<typeof createMarkdownParser>

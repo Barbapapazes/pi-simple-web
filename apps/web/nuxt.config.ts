@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { prepareServiceWorker } from './scripts/prepare-service-worker'
+import { prepareServiceWorker } from './scripts/prepare-service-worker.ts'
 
 // Home-screen installers may fetch icons without the Cloudflare Access cookie.
 function inlineIcon(src: string) {
@@ -13,7 +13,7 @@ export default defineNuxtConfig({
   ssr: false,
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['@comark/nuxt', '@nuxt/ui', '@pinia/nuxt', '@pinia/colada-nuxt'],
+  modules: ['@comark/vue/nuxt', '@nuxt/ui', '@pinia/nuxt', '@pinia/colada-nuxt'],
   css: ['~/assets/css/main.css'],
   hooks: {
     'nitro:build:public-assets': async (nitro) => {
