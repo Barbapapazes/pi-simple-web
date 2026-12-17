@@ -15,8 +15,11 @@ if (!oauthDir)
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
-  // API-only: disable Nuxt's Vue server renderer.
-  experimental: { noVueServer: true },
+  experimental: {
+    noVueServer: true,
+    // Existing handlers rely on Nitro 2 and h3 helpers being in scope.
+    nitroAutoImports: true,
+  },
   runtimeConfig: {
     piSessionDir: '',
     pushSubject: '',

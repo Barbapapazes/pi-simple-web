@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseMarkdown } from '@comark/nuxt/parse'
+import { parseMarkdown } from '@comark/vue/parse'
 import { conversationMarkdownOptions } from '@pi-simple-web/shared/conversations/utils/markdown'
 import { createStreamingConversationMarkdownParser, parseConversationMarkdown } from '../apps/web/modules/conversations/runtime/app/utils/markdown.ts'
 

@@ -14,15 +14,17 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@comark/nuxt": "^0.10.1",
+    "@comark/vue": "^0.10.1",
     "@iconify-json/lucide": "^1.2.165",
+    "@nuxt/nitropack-server": "5.0.0-alpha.0",
     "@nuxt/ui": "^4.13.2",
     "@pi-simple-web/shared": "workspace:*",
     "@pinia/colada": "^2.0.3",
     "@pinia/colada-nuxt": "^1.2.1",
     "@pinia/nuxt": "^1.0.3",
     "@tanstack/charts": "^1.5.1",
-    "nuxt": "^4.7.1",
+    "nitropack": "^2.14.0",
+    "nuxt": "5.0.0-alpha.0",
     "pinia": "^4.1.0",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.47",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@cloudflare/build-output-utils": "1.0.2",
     "@cloudflare/config": "1.1.1",
+    "@nuxt/kit": "^4.7.1",
     "cf": "1.1.0",
     "esbuild": "0.28.2",
     "jose": "^6.3.1",

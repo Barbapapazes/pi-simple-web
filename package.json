@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
-    "@comark/nuxt": "^0.10.1",
+    "@comark/vue": "^0.10.1",
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@pi-simple-web/shared": "workspace:*",
     "eslint": "^10.17.0",
