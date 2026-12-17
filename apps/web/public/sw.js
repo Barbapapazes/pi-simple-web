@@ -90,14 +90,14 @@ globalThis.addEventListener('activate', (event) => {
 })
 
 globalThis.addEventListener('push', (event) => {
-  const { session, failed } = event.data?.json() || {}
+  const { session, failed, title: conversationTitle } = event.data?.json() || {}
   const path = typeof session === 'string' ? `/sessions/${encodeURIComponent(session)}` : '/'
   const french = globalThis.navigator.language.startsWith('fr')
   const title = french
     ? (failed ? 'Pi · Échec de la réponse' : 'Pi · Réponse terminée')
     : (failed ? 'Pi · Response failed' : 'Pi · Response ready')
   event.waitUntil(globalThis.registration.showNotification(title, {
-    body: french ? 'Touchez pour ouvrir la conversation.' : 'Tap to open the conversation.',
+    body: conversationTitle || (french ? 'Touchez pour ouvrir la conversation.' : 'Tap to open the conversation.'),
     icon: '/pi-192.png',
     tag: path,
     data: { path },

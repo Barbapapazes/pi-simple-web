@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentSession, SessionManager } from '@earendil-works/pi-coding-agent'
+import { truncateTitle } from '@pi-simple-web/shared/utils/title'
 import { completionListener, pushStore } from '../../../../../server/services/notifications'
 import { sessionKindEntry } from '../../../../sessions/runtime/server/services/session-kind'
 import { conversationEntry, findSessionInfo, invalidateSessionIndex } from '../../../../sessions/runtime/server/services/sessions'
@@ -87,6 +88,7 @@ export default defineEventHandler(async (event) => {
     startingRuns.set(input.id, starting)
   }
 
+  let firstMessage: string
   let session: AgentSession | undefined
   let live: ReturnType<typeof createLiveConversation>
   let run: ConversationRun
@@ -96,6 +98,7 @@ export default defineEventHandler(async (event) => {
     const info = input.id ? await findSessionInfo(input.id, sessionDir) : undefined
     if (input.id && !info)
       throw createError({ statusCode: 404, statusMessage: 'Session not found.' })
+    firstMessage = info ? info.firstMessage : input.message
     const cwd = info?.cwd || homedir()
     workspacePromise = workspaceStatus(cwd)
     let sessionManager: SessionManager | undefined
@@ -163,7 +166,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const agent = session
-  const onCompletion = completionListener(failed => pushStore(config)?.notify(agent.sessionId, failed))
+  const onCompletion = completionListener(failed => pushStore(config)?.notify(
+    agent.sessionId,
+    failed,
+    truncateTitle(agent.sessionManager.getSessionName() || firstMessage || ''),
+  ))
   const emit: typeof live.publish = (event) => {
     // Invalidate before notifying observers: their completion refresh must not
     // race a still-cached metrics response from this run.

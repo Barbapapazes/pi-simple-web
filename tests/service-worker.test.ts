@@ -22,6 +22,30 @@ test('the build fingerprints static assets, not the SPA, worker, payloads or upd
   assert.notEqual(manifest['/_nuxt/app.css'], manifest['/_nuxt/app.js'])
 })
 
+test('push notifications show the conversation title or the localized fallback', async () => {
+  const handlers: Record<string, (event: unknown) => void> = {}
+  const notifications: string[][] = []
+  runInNewContext(await readFile(source, 'utf8'), {
+    URL,
+    location: { origin },
+    navigator: { language: 'fr' },
+    registration: {
+      async showNotification(title: string, options: { body: string }) {
+        notifications.push([title, options.body])
+      },
+    },
+    addEventListener(name: string, handler: (event: unknown) => void) {
+      handlers[name] = handler
+    },
+  })
+  for (const payload of [{ title: 'Release notes', failed: false }, { failed: true }])
+    handlers.push({ data: { json: () => payload }, waitUntil() {} })
+  assert.deepEqual(notifications, [
+    ['Pi · Réponse terminée', 'Release notes'],
+    ['Pi · Échec de la réponse', 'Touchez pour ouvrir la conversation.'],
+  ])
+})
+
 test('warm assets need no network, failed downloads retry and private requests bypass storage', async () => {
   const handlers: Record<string, (event: unknown) => void> = {}
   const files = new Map<string, Response>([['old', new Response('stale')]])
