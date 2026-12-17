@@ -100,7 +100,7 @@ export function openPushStore(directory: string, subject: string, send = fetch) 
       if (views.size < 256 || views.has(id))
         views.set(id, { device, session, expires: Date.now() + 35_000 })
     },
-    async notify(session: string, failed: boolean, title?: string) {
+    async notify(session: string, failed: boolean, title = '') {
       expireViews()
       const reading = new Set([...views.values()].filter(view => view.session === session).map(view => view.device))
       const devices = db.prepare('SELECT id, subscription FROM devices').all()
