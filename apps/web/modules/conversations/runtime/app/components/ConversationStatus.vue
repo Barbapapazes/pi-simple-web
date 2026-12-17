@@ -3,12 +3,18 @@ import type { SessionDetail, SessionStatus } from '@pi-simple-web/shared/session
 import { formatTokens } from '@pi-simple-web/shared/utils/status'
 
 defineProps<{ status: SessionStatus, model?: SessionDetail['model'], thinkingLevel?: string }>()
+function focusUsagePanel(event: Event) {
+  event.preventDefault()
+  if (event.currentTarget instanceof HTMLElement) {
+    event.currentTarget.focus({ preventScroll: true })
+  }
+}
 </script>
 
 <template>
   <div class="mt-2">
     <ConversationStatusDetails class="hidden sm:block" :status="status" :model="model" :thinking-level="thinkingLevel" />
-    <UPopover :content="{ side: 'top', align: 'end' }">
+    <UPopover :content="{ side: 'top', align: 'end', onOpenAutoFocus: focusUsagePanel }">
       <button
         type="button"
         class="flex min-h-8 w-full items-center justify-between gap-1 whitespace-nowrap font-mono text-[0.6875rem] leading-4 text-muted tabular-nums sm:hidden"

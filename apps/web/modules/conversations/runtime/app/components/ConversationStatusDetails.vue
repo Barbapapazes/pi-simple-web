@@ -8,7 +8,7 @@ defineProps<{ status: SessionStatus, model?: SessionDetail['model'], thinkingLev
 <template>
   <div class="space-y-1 font-mono text-[0.6875rem] leading-4 text-muted sm:text-xs" aria-label="Session usage">
     <div v-if="status.gitBranch" class="truncate">{{ status.gitBranch }}</div>
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+    <div class="flex flex-col items-start gap-y-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-6">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
         <UTooltip :text="`Input tokens: ${status.input.toLocaleString()}`">
           <span tabindex="0" :aria-label="`Input tokens: ${status.input}`">↑{{ formatTokens(status.input) }}</span>
@@ -42,7 +42,7 @@ defineProps<{ status: SessionStatus, model?: SessionDetail['model'], thinkingLev
           <span tabindex="0">(auto)</span>
         </UTooltip>
       </div>
-      <div v-if="model" class="ml-auto flex min-w-0 max-w-full items-baseline gap-2" aria-label="Agent model and thinking level">
+      <div v-if="model" class="flex min-w-0 max-w-full items-baseline gap-2 sm:ml-auto" aria-label="Agent model and thinking level">
         <UTooltip :text="`${model.provider}/${model.modelId}`" class="min-w-0" :ui="{ content: 'max-w-sm', text: 'whitespace-normal break-all' }">
           <span tabindex="0" class="truncate">{{ model.provider }}/{{ model.modelId }}</span>
         </UTooltip>
