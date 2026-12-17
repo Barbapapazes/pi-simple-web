@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { prepareServiceWorker } from './scripts/prepare-service-worker'
+import { fileURLToPath } from 'node:url'
+import { assetGlob, assetManifest } from './scripts/asset-manifest'
+
+let publicDir: string
 
 // Home-screen installers may fetch icons without the Cloudflare Access cookie.
 function inlineIcon(src: string) {
@@ -9,22 +10,49 @@ function inlineIcon(src: string) {
   return `data:image/png;base64,${png}`
 }
 
+const icons = [
+  { src: '/pi-192.png', sizes: '192x192', type: 'image/png' },
+  { src: '/pi-512.png', sizes: '512x512', type: 'image/png' },
+  { src: '/pi-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' as const },
+]
+
 export default defineNuxtConfig({
   ssr: false,
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['@comark/nuxt', '@nuxt/ui', '@pinia/nuxt', '@pinia/colada-nuxt'],
+  modules: ['@comark/nuxt', '@nuxt/ui', '@pinia/nuxt', '@pinia/colada-nuxt', '@vite-pwa/nuxt'],
   css: ['~/assets/css/main.css'],
   hooks: {
-    'nitro:build:public-assets': async (nitro) => {
-      const publicDir = nitro.options.output.publicDir
-      const path = join(publicDir, 'manifest.webmanifest')
-      const manifest = JSON.parse(await readFile(path, 'utf8'))
-      // Keep file URLs as fallbacks and fingerprint the final manifest.
-      const embedded = manifest.icons.map((icon: { src: string }) => ({ ...icon, src: inlineIcon(icon.src) }))
-      manifest.icons.push(...embedded)
-      await writeFile(path, JSON.stringify(manifest))
-      await prepareServiceWorker(publicDir)
+    'nitro:init': (nitro) => {
+      publicDir = nitro.options.output.publicDir
+    },
+  },
+  pwa: {
+    strategies: 'buildSW',
+    // usePushNotifications owns registration and subscription updates.
+    client: { registerPlugin: false },
+    injectRegister: false,
+    // Fingerprint the generated manifest alongside the other static files.
+    includeManifest: false,
+    maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
+    buildSW: {
+      swSrc: fileURLToPath(new URL('./sw.js', import.meta.url)),
+      globPatterns: [assetGlob],
+      globIgnores: ['sw.js', 'api/**', '**/_payload.*', '_nuxt/builds/latest.json'],
+      manifestTransforms: [entries => assetManifest(publicDir, entries)],
+    },
+    manifest: {
+      id: '/',
+      name: 'Pi Simple Web',
+      short_name: 'Pi',
+      description: 'Chat with Pi and browse your sessions.',
+      start_url: '/new',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#fafafa',
+      theme_color: '#fafafa',
+      icons: [...icons, ...icons.map(icon => ({ ...icon, src: inlineIcon(icon.src) }))],
+      shortcuts: [{ name: 'New conversation', url: '/new' }],
     },
   },
   colorMode: {
