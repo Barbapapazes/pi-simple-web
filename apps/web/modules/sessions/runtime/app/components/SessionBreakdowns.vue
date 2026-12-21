@@ -71,7 +71,7 @@ const peak = computed(() => Math.max(1, ...props.metrics.hours))
     </section>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-xs text-muted">
-        Top six by rank · Requests and estimated cost
+        Top six by rank
       </p>
       <UFieldGroup>
         <UButton v-for="key in (['requests', 'cost'] as const)" :key="key" color="neutral" size="xs" :variant="sort === key ? 'solid' : 'outline'" :aria-pressed="sort === key" @click="sort = key">
