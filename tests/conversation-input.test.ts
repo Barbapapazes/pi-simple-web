@@ -25,7 +25,7 @@ test('chat accepts only non-empty, bounded messages and valid IDs', () => {
 })
 
 test('reasoning is optional, accepts Pi levels, and cannot change with queued messages', () => {
-  for (const thinkingLevel of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh']) {
+  for (const thinkingLevel of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
     assert.deepEqual(validateConversationInput({ message: 'Hello', thinkingLevel }), { message: 'Hello', id: undefined, thinkingLevel })
     assert.deepEqual(validateConversationInput({ message: 'Hello', id: 'session', thinkingLevel }), { message: 'Hello', id: 'session', thinkingLevel })
     for (const streamingBehavior of ['steer', 'followUp']) {
