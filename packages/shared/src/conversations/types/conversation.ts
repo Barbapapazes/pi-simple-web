@@ -1,7 +1,7 @@
 import type { SessionStatus } from '@pi-simple-web/shared/sessions/types/sessions'
 import type { ConversationEntry } from '@pi-simple-web/shared/types/conversation'
 
-export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const
+export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 export type ThinkingLevel = typeof thinkingLevels[number]
 
 export type StreamingBehavior = 'steer' | 'followUp'
