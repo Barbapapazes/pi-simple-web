@@ -51,23 +51,6 @@ onBeforeUnmount(cancelPreload)
 
 const { data: sessions, filteredSessions, search, error, isPending, isLoading, refetch, hasNextPage, loadNextPage } = useSessions()
 watch(filteredSessions, preview.close)
-
-const groups = computed(() => {
-  const named: SessionSummary[] = []
-  const other: SessionSummary[] = []
-  for (const session of filteredSessions.value) {
-    if (session.name)
-      named.push(session)
-    else
-      other.push(session)
-  }
-  const result: Array<{ label: string, sessions: SessionSummary[] }> = []
-  if (named.length)
-    result.push({ label: 'Named sessions', sessions: named })
-  if (other.length)
-    result.push({ label: 'Conversations', sessions: other })
-  return result
-})
 </script>
 
 <template>
@@ -93,30 +76,25 @@ const groups = computed(() => {
       Loading sessions…
     </p>
     <nav v-if="!isPending || sessions.length" aria-label="Session history" class="min-h-24 flex-1 space-y-6 overflow-y-auto" @scroll.passive="preview.close()">
-      <div v-for="group in groups" :key="group.label">
-        <h2 v-if="group.label !== 'Conversations'" class="mb-2 px-2 text-xs font-medium text-muted">
-          {{ group.label }}
-        </h2>
-        <div class="space-y-0.5">
-          <NuxtLink
-            v-for="session in group.sessions"
-            :key="session.id"
-            :to="`/sessions/${encodeURIComponent(session.id)}`"
-            :aria-current="activeId === session.id ? 'page' : undefined"
-            class="group flex min-w-0 items-center gap-2 rounded-md px-2 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
-            :class="activeId === session.id ? 'bg-primary/10 text-primary' : 'text-toned hover:bg-elevated hover:text-highlighted'"
-            @click="preview.close()"
-            @mouseenter="onItemMouseEnter(session, $event)"
-            @mouseleave="onItemMouseLeave"
-            @focus="onItemFocus(session, $event)"
-            @blur="preview.leave()"
-          >
-            <SessionKindIcon :kind="session.kind" />
-            <span class="truncate">{{ session.name || session.firstMessage || 'Untitled session' }}</span>
-          </NuxtLink>
-        </div>
+      <div v-if="filteredSessions.length" class="space-y-0.5">
+        <NuxtLink
+          v-for="session in filteredSessions"
+          :key="session.id"
+          :to="`/sessions/${encodeURIComponent(session.id)}`"
+          :aria-current="activeId === session.id ? 'page' : undefined"
+          class="group flex min-w-0 items-center gap-2 rounded-md px-2 py-2 text-sm transition focus-visible:outline-2 focus-visible:outline-primary"
+          :class="activeId === session.id ? 'bg-primary/10 text-primary' : 'text-toned hover:bg-elevated hover:text-highlighted'"
+          @click="preview.close()"
+          @mouseenter="onItemMouseEnter(session, $event)"
+          @mouseleave="onItemMouseLeave"
+          @focus="onItemFocus(session, $event)"
+          @blur="preview.leave()"
+        >
+          <SessionKindIcon :kind="session.kind" />
+          <span class="truncate">{{ session.name || session.firstMessage || 'Untitled session' }}</span>
+        </NuxtLink>
       </div>
-      <p v-if="!groups.length" class="px-2 text-xs text-muted">
+      <p v-else class="px-2 text-xs text-muted">
         {{ search ? 'No matching sessions.' : 'No sessions yet.' }}
       </p>
       <SessionLoadMore :has-more="hasNextPage" :loading="isLoading" :failed="!!error" @load="loadNextPage({ cancelRefetch: false })" />
