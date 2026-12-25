@@ -45,8 +45,9 @@ const assets = new PrecacheController({
     cacheWillUpdate({ response }) {
       if (response.status !== 200 || response.redirected
         || response.headers.get('content-type')?.includes('text/html')
-        || response.headers.get('cache-control')?.includes('no-store'))
+        || response.headers.get('cache-control')?.includes('no-store')) {
         return null
+      }
       return response
     },
     handlerDidError({ event }) {
@@ -58,6 +59,7 @@ const assets = new PrecacheController({
     },
   }],
 })
+// eslint-disable-next-line no-restricted-globals -- Workbox replaces this exact expression at build time.
 assets.precache(self.__WB_MANIFEST)
 
 const router = new Router()
@@ -65,8 +67,9 @@ router.addFetchListener()
 router.registerRoute(new Route(
   ({ request, url, sameOrigin }) => {
     if (!sameOrigin || request.mode === 'navigate' || url.search
-      || request.headers.has('range') || request.cache === 'no-store')
+      || request.headers.has('range') || request.cache === 'no-store') {
       return false
+    }
     const cacheKey = assets.getCacheKeyForURL(url.href)
     return cacheKey && { cacheKey, integrity: assets.getIntegrityForCacheKey(cacheKey) }
   },

@@ -17,8 +17,16 @@ test('the build fingerprints static assets, not the SPA, worker, payloads or upd
   t.after(() => rm(dir, { recursive: true, force: true }))
   await mkdir(join(dir, '_nuxt/builds/meta'), { recursive: true })
   const paths = [
-    '_nuxt/app.js', '_nuxt/app.css', '_nuxt/builds/latest.json', '_nuxt/builds/meta/id.json',
-    '_nuxt/app.js.map', 'pi icon.svg', 'index.html', '_payload.js', 'sw.js', 'api/session.js',
+    '_nuxt/app.js',
+    '_nuxt/app.css',
+    '_nuxt/builds/latest.json',
+    '_nuxt/builds/meta/id.json',
+    '_nuxt/app.js.map',
+    'pi icon.svg',
+    'index.html',
+    '_payload.js',
+    'sw.js',
+    'api/session.js',
   ]
   const entries = paths.map(url => ({ url, revision: null, size: url.length }))
   const expected = ['_nuxt/app.js', '_nuxt/app.css', '_nuxt/builds/meta/id.json', 'pi icon.svg']
