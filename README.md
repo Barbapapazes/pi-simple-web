@@ -125,19 +125,9 @@ Alternatively, download the artifact ZIP from **Actions → Artifacts**, unzip i
 
 Choose the native artifact matching each host's architecture. These Linux bundles are not intended for macOS or Windows. To update, stop the affected process, extract into a fresh directory, and restart; keep the previous directory for rollback. Restarting the API interrupts active conversations.
 
-### PM2
+### Barbabot API supervision
 
-From the directory containing the extracted `api/` and `web/` bundles, with PM2 installed:
-
-```bash
-HOST=127.0.0.1 PORT=3001 NODE_ENV=production \
-  pm2 start api/.output/server/index.mjs --name pi-simple-api --cwd "$PWD"
-HOST=127.0.0.1 PORT=4001 NODE_ENV=production NUXT_PUBLIC_API_BASE=http://127.0.0.1:3001 \
-  pm2 start web/.output/server/index.mjs --name pi-simple-web --cwd "$PWD"
-pm2 save
-```
-
-For separate hosts, set the web host's `NUXT_PUBLIC_API_BASE` to the browser-reachable API origin and the API's `NUXT_ALLOWED_ORIGINS` to the frontend origin. For the PM2 example on web port 4001, set `NUXT_ALLOWED_ORIGINS=http://127.0.0.1:4001` on the API. When migrating an existing single-app PM2 process, stop and delete its old entry before starting the new paths.
+The ARM64 host runs only the API as a [systemd user service](deploy/barbabot/README.md) on `127.0.0.1:4001`. Cloudflare hosts the frontend separately. Deploy and roll back through the independent activation job, never by restarting the agent from its own tool call.
 
 ## Checks
 
