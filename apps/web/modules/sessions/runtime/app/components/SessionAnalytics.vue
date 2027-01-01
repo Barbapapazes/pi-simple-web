@@ -82,9 +82,6 @@ const details = computed(() => {
           </dd>
         </div>
       </dl>
-      <p class="text-xs text-muted">
-        Costs are API estimates including compaction, not subscription charges. Savings compare priced cache reads and writes with uncached input on the same request, excluding incomplete pricing. The forecast uses completed UTC days this calendar month regardless of period.
-      </p>
       <LazySessionBreakdowns :metrics="metrics" />
     </template>
   </div>
