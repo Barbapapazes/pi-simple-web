@@ -1,0 +1,28 @@
+[Unit]
+Description=Pi Simple API
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/prod/pi-simple-web-runtime/current
+ExecStart=%h/.nvm/versions/node/v24.21.0/bin/node .output/server/index.mjs
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4001
+Environment=NUXT_ALLOWED_ORIGINS=https://barbabot.soubiran.dev
+Environment=HOME=%h SHELL=/usr/bin/zsh LANG=en_GB.UTF-8
+Environment=NVM_DIR=%h/.nvm PNPM_HOME=%h/.local/share/pnpm
+Environment=PATH=%h/.pi/agent/bin:%h/.local/share/pi-node/current/bin:%h/.nvm/versions/node/v24.21.0/bin:%h/.local/share/pnpm/bin:%h/.local/bin:%h/.config/composer/vendor/bin:%h/.composer/vendor/bin:%h/.local/share/pnpm:/usr/local/bin:/usr/bin:/bin:/usr/games
+EnvironmentFile=-%h/.config/pi-simple-api/agent.env
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=30s
+MemoryAccounting=yes
+CPUAccounting=yes
+TasksAccounting=yes
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pi-simple-api
+
+[Install]
+WantedBy=default.target
